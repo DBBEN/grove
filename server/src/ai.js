@@ -114,7 +114,7 @@ const withDates = (t) => {
     d.setUTCDate(d.getUTCDate() + due_in_days);
     due_date = d.toISOString().slice(0, 10);
   }
-  return { ...rest, due_date, status: 'todo' };
+  return { ...rest, due_date };
 };
 
 const plannerSystem = () => `You are a pragmatic project planner inside a personal project-management app.
@@ -147,7 +147,7 @@ export async function suggestProject(goal) {
 
 export async function suggestTasks(projectId, instruction) {
   const p = getProject(projectId);
-  const existing = p.tasks.map((t) => `- [${t.status}] ${t.title}`).join('\n') || '(none yet)';
+  const existing = p.tasks.map((t) => `- [${t.status_name ?? t.status}] ${t.title}`).join('\n') || '(none yet)';
   const out = await callTool({
     system: `${plannerSystem()}\nYou are extending an existing project. Never repeat existing tasks. Suggest 3-8 new tasks that fill real gaps or are the natural next steps. Today is ${today()}.`,
     prompt: `Project: ${p.name}\nDescription: ${p.description || '(none)'}\nExisting tasks:\n${existing}\n\n${

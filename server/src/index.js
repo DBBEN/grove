@@ -7,6 +7,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { db, HttpError, bad, today, CURRENCY, TZ } from './db.js';
 import { requireAuth, requireToken, login, logout, isAuthed } from './auth.js';
 import * as P from './projects.js';
+import * as S from './statuses.js';
 import * as F from './finance.js';
 import * as AI from './ai.js';
 import { publicSettings, updateSettings } from './settings.js';
@@ -91,6 +92,11 @@ api.post('/projects', (req, res) => res.status(201).json(P.createProject(req.bod
 api.get('/projects/:id', (req, res) => res.json(P.getProject(id(req))));
 api.patch('/projects/:id', (req, res) => res.json(P.updateProject(id(req), req.body)));
 api.delete('/projects/:id', (req, res) => res.json(P.deleteProject(id(req))));
+api.get('/projects/:id/statuses', (req, res) => { P.getProjectRow(id(req)); res.json(S.listStatuses(id(req))); });
+api.post('/projects/:id/statuses', (req, res) => { P.getProjectRow(id(req)); res.status(201).json(S.createStatus(id(req), req.body)); });
+api.put('/projects/:id/statuses/order', (req, res) => { P.getProjectRow(id(req)); res.json(S.reorderStatuses(id(req), req.body?.keys)); });
+api.patch('/projects/:id/statuses/:key', (req, res) => { P.getProjectRow(id(req)); res.json(S.updateStatus(id(req), req.params.key, req.body)); });
+api.delete('/projects/:id/statuses/:key', (req, res) => { P.getProjectRow(id(req)); res.json(S.deleteStatus(id(req), req.params.key, req.query.move_to)); });
 api.post('/projects/:id/tasks', (req, res) => res.status(201).json(P.createTask(id(req), req.body)));
 
 // tasks

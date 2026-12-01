@@ -1,4 +1,4 @@
-import { db, bad } from './db.js';
+import { db, tx, bad } from './db.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS settings (
@@ -77,6 +77,11 @@ export function publicSettings() {
 }
 
 export function updateSettings(body = {}) {
+  // All-or-nothing: a rejected value (e.g. a malformed token) must not leave earlier fields half-saved.
+  return tx(() => applyUpdate(body));
+}
+
+function applyUpdate(body) {
   const ai = body.ai ?? {};
   if (ai.provider !== undefined) {
     if (!PROVIDERS.some((p) => p.id === ai.provider)) throw bad('Unknown AI provider');

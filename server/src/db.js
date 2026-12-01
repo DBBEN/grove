@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   title        TEXT NOT NULL,
   description  TEXT NOT NULL DEFAULT '',
-  status       TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('backlog','todo','in_progress','review','done')),
+  status       TEXT NOT NULL DEFAULT 'todo',
   priority     TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low','medium','high','urgent')),
   due_date     TEXT,
   labels       TEXT NOT NULL DEFAULT '[]',
@@ -38,6 +38,16 @@ CREATE TABLE IF NOT EXISTS tasks (
   completed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id, status, position);
+
+CREATE TABLE IF NOT EXISTS statuses (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  key        TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  category   TEXT NOT NULL DEFAULT 'active' CHECK (category IN ('todo','active','done')),
+  position   REAL NOT NULL DEFAULT 0,
+  UNIQUE (project_id, key)
+);
 CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due_date);
 
 CREATE TABLE IF NOT EXISTS checklist_items (

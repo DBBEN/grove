@@ -4,6 +4,7 @@ Self-hosted project manager + double-entry personal finance, with an MCP server 
 
 - **Projects**: sidebar per project, board and list views, drag & drop, task drawer (details, priority, due date, labels, checklist, notes).
 - **Finance**: real double-entry ledger. Quick expense/income/transfer forms post balanced two-line entries; the Journal tab handles splits. Chart of accounts, general ledger with running balances, budgets, income statement, balance sheet, trial balance, CSV export. Entries are voided, never silently deleted. Money is stored as integer centavos.
+- **Statuses**: every project starts with To Do → In Progress → Done and can add its own (Blocked, In Review…). Each status has a type (To do / In progress / Done) so progress and overdue logic still work. Add, rename, reorder and delete them from the board; the MCP tool `add_status` does the same.
 - **AI** (optional): describe a goal and Claude proposes a project and tasks; "Suggest tasks" on any project; natural-language transaction entry. Configure in **Settings → AI assistant**: sign in with a **Claude subscription** (paste the token from `claude setup-token`; Grove runs Claude Code headlessly inside its container) or an **Anthropic API key** (pay-per-token, billed separately). Model defaults to Claude Sonnet 5.5 at Medium effort.
 - **MCP**: 27 tools at `POST /mcp` (Streamable HTTP, stateless, bearer token).
 

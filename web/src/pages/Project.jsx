@@ -2,18 +2,19 @@ import { useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { navigate, setQuery, useConfig, useData, useFetch, useToast, useActions } from '../store.jsx';
 import {
-  Badge, Empty, EmojiPicker, Field, Icon, Loading, Menu, Modal, PriorityBadge, Progress, PROJECT_COLORS, STATUSES, Seg, Spinner, StatusDot,
-  dueInfo, fmtDate, money, statusLabel, PRIORITIES,
+  Badge, Empty, EmojiPicker, Field, Icon, Loading, Menu, Modal, PriorityBadge, Progress, PROJECT_COLORS, CATEGORIES, Seg, Spinner, StatusDot,
+  dueInfo, fmtDate, money, PRIORITIES,
 } from '../ui.jsx';
 import TaskDrawer from './TaskDrawer.jsx';
 import { AiUnavailable, DraftTasks, fromDraft, toDraft } from './AiDraft.jsx';
 
 // ---- task card ----------------------------------------------------------------------------
 function TaskCard({ t, today, dragging, onOpen, onDragStart, onDragEnd }) {
-  const due = dueInfo(t.due_date, today, t.status === 'done');
+  const isDone = t.status_category === 'done';
+  const due = dueInfo(t.due_date, today, isDone);
   return (
     <div
-      className={`tcard ${t.status === 'done' ? 'done' : ''} ${dragging ? 'dragging' : ''}`}
+      className={`tcard ${isDone ? 'done' : ''} ${dragging ? 'dragging' : ''}`}
       draggable
       onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(t.id)); e.dataTransfer.effectAllowed = 'move'; onDragStart(t.id); }}
       onDragEnd={onDragEnd}
@@ -33,7 +34,7 @@ function TaskCard({ t, today, dragging, onOpen, onDragStart, onDragEnd }) {
   );
 }
 
-function Column({ status, tasks, today, dragId, setDragId, onOpen, onMove, onAdd }) {
+function Column({ status, tasks, today, dragId, setDragId, onOpen, onMove, onAdd, onEditStatus }) {
   const ref = useRef(null);
   const [over, setOver] = useState(false);
   const [at, setAt] = useState(null);
@@ -54,7 +55,7 @@ function Column({ status, tasks, today, dragId, setDragId, onOpen, onMove, onAdd
     e.preventDefault();
     const v = title.trim();
     if (!v) return setAdding(false);
-    await onAdd(status, v);
+    await onAdd(status.key, v);
     setTitle('');
   };
 
@@ -69,12 +70,13 @@ function Column({ status, tasks, today, dragId, setDragId, onOpen, onMove, onAdd
         const id = Number(e.dataTransfer.getData('text/plain'));
         const i = index(e);
         setOver(false); setAt(null); setDragId(null);
-        if (id) onMove(id, status, i);
+        if (id) onMove(id, status.key, i);
       }}
     >
       <div className="col-head">
-        <StatusDot s={status} /> {statusLabel(status)} <span className="n">{tasks.length}</span>
-        <button className="icon-btn add" style={{ width: 26, height: 26 }} onClick={() => setAdding(true)} aria-label={`Add task to ${statusLabel(status)}`}><Icon name="plus" size={16} /></button>
+        <StatusDot category={status.category} /> {status.name} <span className="n">{tasks.length}</span>
+        <button className="icon-btn more" onClick={onEditStatus} aria-label={`Edit status ${status.name}`} title="Edit status"><Icon name="more" size={16} /></button>
+        <button className="icon-btn add" onClick={() => setAdding(true)} aria-label={`Add task to ${status.name}`}><Icon name="plus" size={16} /></button>
       </div>
       {visible.map((t, i) => (
         <div key={t.id}>
@@ -96,11 +98,13 @@ function Column({ status, tasks, today, dragId, setDragId, onOpen, onMove, onAdd
 }
 
 // ---- list view ----------------------------------------------------------------------------
-function ListView({ tasks, today, onOpen, onPatch }) {
+function ListView({ tasks, statuses, today, onOpen, onPatch }) {
   const [q, setQ] = useState('');
   const [st, setSt] = useState('');
   const rows = tasks.filter((t) => (!st || t.status === st) && (!q || t.title.toLowerCase().includes(q.toLowerCase())));
-  const order = Object.fromEntries(STATUSES.map((s, i) => [s.id, i]));
+  const order = Object.fromEntries(statuses.map((s, i) => [s.key, i]));
+  const todoKey = (statuses.find((s) => s.category === 'todo') ?? statuses[0]).key;
+  const doneKey = (statuses.find((s) => s.category === 'done') ?? statuses.at(-1)).key;
   rows.sort((a, b) => order[a.status] - order[b.status] || a.position - b.position);
   return (
     <>
@@ -108,7 +112,7 @@ function ListView({ tasks, today, onOpen, onPatch }) {
         <input className="input grow" placeholder="Filter tasks…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="select" value={st} onChange={(e) => setSt(e.target.value)} aria-label="Status filter">
           <option value="">All statuses</option>
-          {STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          {statuses.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
         </select>
       </div>
       <div className="card table-wrap">
@@ -116,19 +120,20 @@ function ListView({ tasks, today, onOpen, onPatch }) {
           <thead><tr><th style={{ width: 40 }} /><th>Task</th><th>Status</th><th>Priority</th><th>Due</th><th>Labels</th></tr></thead>
           <tbody>
             {rows.map((t) => {
-              const due = dueInfo(t.due_date, today, t.status === 'done');
+              const isDone = t.status_category === 'done';
+              const due = dueInfo(t.due_date, today, isDone);
               return (
                 <tr key={t.id}>
                   <td>
-                    <button className={`check ${t.status === 'done' ? 'on' : ''}`} onClick={() => onPatch(t.id, { status: t.status === 'done' ? 'todo' : 'done' })} aria-label="Toggle done"><Icon name="check" size={11} /></button>
+                    <button className={`check ${isDone ? 'on' : ''}`} onClick={() => onPatch(t.id, { status: isDone ? todoKey : doneKey })} aria-label="Toggle done"><Icon name="check" size={11} /></button>
                   </td>
-                  <td className="clickable" onClick={() => onOpen(t.id)} style={t.status === 'done' ? { color: 'hsl(var(--muted-foreground))', textDecoration: 'line-through' } : { fontWeight: 500 }}>
+                  <td className="clickable" onClick={() => onOpen(t.id)} style={isDone ? { color: 'hsl(var(--muted-foreground))', textDecoration: 'line-through' } : { fontWeight: 500 }}>
                     {t.title}
                     {t.checklist_total > 0 && <span className="faint" style={{ marginLeft: 8, fontWeight: 400 }}>{t.checklist_done}/{t.checklist_total}</span>}
                   </td>
                   <td>
                     <select className="select" style={{ width: 130, padding: '4px 8px' }} value={t.status} onChange={(e) => onPatch(t.id, { status: e.target.value })} aria-label="Status">
-                      {STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                      {statuses.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
                     </select>
                   </td>
                   <td><PriorityBadge p={t.priority} /></td>
@@ -172,6 +177,88 @@ function EditProject({ project, onClose, onSaved }) {
           <div className="swatches">{PROJECT_COLORS.map((c) => <button key={c} type="button" className={`swatch ${f.color === c ? 'on' : ''}`} style={{ background: c }} onClick={() => set({ color: c })} aria-label={c} />)}</div>
         </Field>
       </div>
+    </Modal>
+  );
+}
+
+function StatusModal({ project, status, onClose, onSaved }) {
+  const toast = useToast();
+  const isNew = !status;
+  const [name, setName] = useState(status?.name ?? '');
+  const [category, setCategory] = useState(status?.category ?? 'active');
+  const [busy, setBusy] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
+  const others = project.statuses.filter((s) => s.key !== status?.key);
+  const [moveTo, setMoveTo] = useState((others.find((s) => s.category === status?.category) ?? others[0])?.key ?? '');
+  const idx = project.statuses.findIndex((s) => s.key === status?.key);
+  const base = `/projects/${project.id}/statuses`;
+
+  const run = async (fn, msg) => {
+    setBusy(true);
+    try { await fn(); if (msg) toast(msg); onSaved(); } catch (e) { toast(e.message, 'err'); setBusy(false); }
+  };
+  const save = (e) => {
+    e?.preventDefault();
+    if (!name.trim()) return;
+    run(() => (isNew ? api.post(base, { name, category }) : api.patch(`${base}/${status.key}`, { name, category })), isNew ? `Added “${name.trim()}”` : 'Status updated');
+  };
+  const shift = (d) => {
+    const keys = project.statuses.map((s) => s.key);
+    [keys[idx], keys[idx + d]] = [keys[idx + d], keys[idx]];
+    run(() => api.put(`${base}/order`, { keys }));
+  };
+  const remove = () => run(() => api.del(`${base}/${status.key}${status.task_count ? `?move_to=${encodeURIComponent(moveTo)}` : ''}`), `Deleted “${status.name}”`);
+  const lastDone = status?.category === 'done' && project.statuses.filter((s) => s.category === 'done').length === 1;
+  const onlyOne = others.length === 0;
+
+  return (
+    <Modal
+      title={isNew ? 'Add status' : 'Edit status'}
+      onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save} disabled={busy || !name.trim()}>{isNew ? 'Add status' : 'Save'}</button></>}
+    >
+      <form className="stack" onSubmit={save} style={{ gap: 16 }}>
+        <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="e.g. In Review, Blocked, Testing" autoFocus /></Field>
+        <Field label="Type" hint="What this status means. “Done” statuses count tasks as complete.">
+          <select className="select" value={category} onChange={(e) => setCategory(e.target.value)} disabled={lastDone}>
+            {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label} · {c.hint}</option>)}
+          </select>
+          {lastDone && <span className="field-hint">This is the project's only Done status, so its type can't change.</span>}
+        </Field>
+        {!isNew && (
+          <>
+            <div className="row">
+              <span className="field-label" style={{ flex: 1 }}>Position</span>
+              <button type="button" className="btn sm" onClick={() => shift(-1)} disabled={busy || idx <= 0}><Icon name="chevronLeft" size={14} /> Move left</button>
+              <button type="button" className="btn sm" onClick={() => shift(1)} disabled={busy || idx >= project.statuses.length - 1}>Move right <Icon name="chevronRight" size={14} /></button>
+            </div>
+            <div className="danger-zone">
+              <div className="row">
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 500 }}>Delete status</div>
+                  <div className="muted" style={{ fontSize: 13 }}>{lastDone ? "Can't delete the project's only Done status." : onlyOne ? "Can't delete the only status." : status.task_count ? `${status.task_count} task${status.task_count === 1 ? '' : 's'} will be moved.` : 'No tasks use this status.'}</div>
+                </div>
+                {!confirmDel && <button type="button" className="btn sm danger" disabled={busy || lastDone || onlyOne} onClick={() => setConfirmDel(true)}><Icon name="trash" size={14} /> Delete</button>}
+              </div>
+              {confirmDel && (
+                <div className="stack" style={{ gap: 10 }}>
+                  {status.task_count > 0 && (
+                    <Field label="Move its tasks to">
+                      <select className="select" value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+                        {others.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
+                      </select>
+                    </Field>
+                  )}
+                  <div className="row">
+                    <button type="button" className="btn sm danger solid" disabled={busy} onClick={remove}>Delete “{status.name}”</button>
+                    <button type="button" className="btn sm" onClick={() => setConfirmDel(false)}>Keep it</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </form>
     </Modal>
   );
 }
@@ -252,12 +339,13 @@ export default function Project({ id, route }) {
   const [dragId, setDragId] = useState(null);
   const [editing, setEditing] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
+  const [statusEdit, setStatusEdit] = useState(null); // null | 'new' | status object
   const view = route.query.get('view') || localStorage.getItem('grove-view') || 'board';
   const taskId = route.query.get('task') ? Number(route.query.get('task')) : null;
   const setView = (v) => { localStorage.setItem('grove-view', v); setQuery({ view: v }); };
 
   const byStatus = useMemo(() => {
-    const m = Object.fromEntries(STATUSES.map((s) => [s.id, []]));
+    const m = Object.fromEntries((p?.statuses ?? []).map((s) => [s.key, []]));
     (p?.tasks ?? []).forEach((t) => m[t.status]?.push(t));
     return m;
   }, [p]);
@@ -318,13 +406,14 @@ export default function Project({ id, route }) {
 
       {view === 'board' ? (
         <div className="board">
-          {STATUSES.map((s) => (
-            <Column key={s.id} status={s.id} tasks={byStatus[s.id]} today={today} dragId={dragId} setDragId={setDragId}
-              onOpen={(tid) => setQuery({ task: tid })} onMove={move} onAdd={add} />
+          {p.statuses.map((s) => (
+            <Column key={s.key} status={s} tasks={byStatus[s.key] ?? []} today={today} dragId={dragId} setDragId={setDragId}
+              onOpen={(tid) => setQuery({ task: tid })} onMove={move} onAdd={add} onEditStatus={() => setStatusEdit(s)} />
           ))}
+          <button className="col-add" onClick={() => setStatusEdit('new')}><Icon name="plus" size={16} /> Add status</button>
         </div>
       ) : (
-        <ListView tasks={p.tasks} today={today} onOpen={(tid) => setQuery({ task: tid })} onPatch={patch} />
+        <ListView tasks={p.tasks} statuses={p.statuses} today={today} onOpen={(tid) => setQuery({ task: tid })} onPatch={patch} />
       )}
 
       {p.tasks.length === 0 && (
@@ -334,6 +423,7 @@ export default function Project({ id, route }) {
       <ProjectSpending projectId={id} />
 
       {taskId && <TaskDrawer taskId={taskId} onClose={() => setQuery({ task: null })} />}
+      {statusEdit && <StatusModal project={p} status={statusEdit === 'new' ? null : statusEdit} onClose={() => setStatusEdit(null)} onSaved={() => { setStatusEdit(null); bump(); }} />}
       {editing && <EditProject project={p} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); bump(); }} />}
       {suggesting && <SuggestTasks project={p} onClose={() => setSuggesting(false)} onAdded={() => { setSuggesting(false); bump(); }} />}
     </>

@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { today, CURRENCY } from './db.js';
 import * as P from './projects.js';
 import * as F from './finance.js';
+import * as S from './statuses.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
 const money = z.number().describe(`Amount in ${CURRENCY} major units, e.g. 1250.50`);
-const status = z.enum(P.TASK_STATUSES);
+const status = z.string().describe('A status key or name from the task\'s project (defaults: todo, in_progress, done). Omit for the first To Do status.');
 const priority = z.enum(P.PRIORITIES);
 
 const taskInput = z.object({
@@ -27,7 +28,7 @@ const run = (fn) => async (args) => {
 
 // compact task for list/project views
 const brief = (t) => ({
-  id: t.id, project_id: t.project_id, project: t.project_name, title: t.title, status: t.status, priority: t.priority,
+  id: t.id, project_id: t.project_id, project: t.project_name, title: t.title, status: t.status, status_name: t.status_name, priority: t.priority,
   due_date: t.due_date, labels: t.labels,
   checklist: t.checklist_total ? `${t.checklist_done}/${t.checklist_total}` : undefined,
 });
@@ -38,7 +39,7 @@ const projectBrief = (p) => ({
 
 const instructions = () => `Grove is Dave's personal project manager and double-entry ledger.
 Today is ${today()} (timezone ${process.env.TZ || 'Asia/Manila'}). Currency: ${CURRENCY}; all money values are in major units (1250.50 = ₱1,250.50).
-Projects contain tasks (status: ${P.TASK_STATUSES.join(' → ')}; priority: ${P.PRIORITIES.join(', ')}). Tasks have checklists and notes.
+Projects contain tasks (each project has its own statuses, by default To Do → In Progress → Done, and more can be added with add_status; priority: ${P.PRIORITIES.join(', ')}). Tasks have checklists and notes.
 Finance: use record_transaction for everyday expenses/income/transfers (it posts a balanced two-line journal entry); use post_journal_entry only for split or unusual entries. Accounts are referenced by code (e.g. "5000"), id, or name. Never invent account names: call list_accounts first if unsure.
 Ledger entries are never hard-deleted; use void_transaction to cancel one.`;
 
@@ -64,10 +65,10 @@ export function buildMcpServer() {
   tool('list_projects', 'List projects with task progress.', { status: z.enum(P.PROJECT_STATUSES).optional() },
     ({ status: s }) => P.listProjects({ status: s }).map(projectBrief), RO);
 
-  tool('get_project', 'Get one project with all of its tasks.', { project_id: z.number().int() },
+  tool('get_project', 'Get one project with its statuses (board columns) and all of its tasks.', { project_id: z.number().int() },
     ({ project_id }) => {
       const p = P.getProject(project_id);
-      return { ...projectBrief(p), tasks: p.tasks.map(brief) };
+      return { ...projectBrief(p), statuses: p.statuses.map(({ key, name, category, task_count }) => ({ key, name, category, tasks: task_count })), tasks: p.tasks.map(brief) };
     }, RO);
 
   tool('create_project',
@@ -89,11 +90,15 @@ export function buildMcpServer() {
     },
     ({ project_id, ...patch }) => projectBrief(P.updateProject(project_id, patch)));
 
+  tool('add_status', 'Add a custom status (board column) to a project. category: todo = not started, active = underway, done = finished. It is placed before Done.',
+    { project_id: z.number().int(), name: z.string().min(1).max(40), category: z.enum(S.CATEGORIES).optional() },
+    ({ project_id, name, category }) => { P.getProjectRow(project_id); return S.createStatus(project_id, { name, category }); });
+
   // ---------------- tasks ----------------
   tool('list_tasks', 'Search/filter tasks across all projects. Sorted by due date.',
     {
       project_id: z.number().int().optional(),
-      status: z.string().optional().describe(`One or more of ${P.TASK_STATUSES.join(', ')}, comma separated`),
+      status: z.string().optional().describe('One or more status keys, comma separated (e.g. "todo,in_progress"); see get_project for a project\'s statuses'),
       priority: priority.optional(),
       open_only: z.boolean().optional().describe('Exclude done tasks'),
       overdue: z.boolean().optional(),

@@ -148,3 +148,11 @@ test('test connection works through the claude provider', async () => {
     assert.equal(r.provider, 'claude-code');
   } finally { delete process.env.CLAUDE_BIN; }
 });
+
+test('a rejected save changes nothing (atomic)', () => {
+  S.updateSettings({ ai: { model: 'claude-sonnet-5-5', effort: 'medium' } });
+  assert.throws(() => S.updateSettings({ ai: { model: 'claude-haiku-5-5', effort: 'high', oauth_token: 'garbage' } }), /setup-token/);
+  const ai = S.publicSettings().ai;
+  assert.equal(ai.model, 'claude-sonnet-5-5');
+  assert.equal(ai.effort, 'medium');
+});

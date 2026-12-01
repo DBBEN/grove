@@ -115,14 +115,11 @@ export const monthEnd = (ym) => {
 };
 
 // ---- task vocab -------------------------------------------------------------------------
-export const STATUSES = [
-  { id: 'backlog', label: 'Backlog' },
-  { id: 'todo', label: 'To do' },
-  { id: 'in_progress', label: 'In progress' },
-  { id: 'review', label: 'Review' },
-  { id: 'done', label: 'Done' },
+export const CATEGORIES = [
+  { id: 'todo', label: 'To do', hint: 'Not started' },
+  { id: 'active', label: 'In progress', hint: 'Underway' },
+  { id: 'done', label: 'Done', hint: 'Finished: counts as complete' },
 ];
-export const statusLabel = (s) => STATUSES.find((x) => x.id === s)?.label ?? s;
 export const PRIORITIES = [
   { id: 'low', label: 'Low' },
   { id: 'medium', label: 'Medium' },
@@ -136,7 +133,7 @@ export function Badge({ tone = 'muted', children, className = '' }) {
   return <span className={`badge ${tone} ${className}`}>{children}</span>;
 }
 export const PriorityBadge = ({ p }) => <Badge tone={`p-${p}`}>{PRIORITIES.find((x) => x.id === p)?.label ?? p}</Badge>;
-export const StatusDot = ({ s }) => <span className={`sdot s-${s}`} />;
+export const StatusDot = ({ category }) => <span className={`sdot c-${category}`} />;
 
 export function Progress({ value, tone, height }) {
   const v = Math.max(0, Math.min(100, value || 0));

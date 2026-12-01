@@ -1,6 +1,7 @@
 import { db, tx, bad, notFound, isDate, today } from './db.js';
+import { DONE_SQL, CATEGORY_SQL, firstStatus, getStatus, listStatuses, resolveStatus, seedStatuses } from './statuses.js';
 
-export const TASK_STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done'];
+const DONE_T = DONE_SQL; // predicate over alias `t` (tasks)
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
 export const PROJECT_STATUSES = ['active', 'paused', 'completed', 'archived'];
 
@@ -29,8 +30,8 @@ function taskRow(r) {
 const PROJECT_STATS = `
   SELECT p.*,
     (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) AS task_count,
-    (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status = 'done') AS done_count,
-    (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status != 'done'
+    (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND ${DONE_T}) AS done_count,
+    (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND NOT ${DONE_T}
         AND t.due_date IS NOT NULL AND t.due_date < ?) AS overdue_count
   FROM projects p`;
 
@@ -51,15 +52,16 @@ export function getProject(id) {
   const p = getProjectRow(id);
   const tasks = db
     .prepare(
-      `SELECT t.*,
+      `SELECT t.*, ss.name AS status_name, ss.category AS status_category,
         (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id) AS checklist_total,
         (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id AND c.done = 1) AS checklist_done,
         (SELECT COUNT(*) FROM task_notes n WHERE n.task_id = t.id) AS note_count
-       FROM tasks t WHERE t.project_id = ? ORDER BY t.position, t.id`,
+       FROM tasks t LEFT JOIN statuses ss ON ss.project_id = t.project_id AND ss.key = t.status
+       WHERE t.project_id = ? ORDER BY t.position, t.id`,
     )
     .all(id)
     .map(taskRow);
-  return { ...p, tasks };
+  return { ...p, statuses: listStatuses(id), tasks };
 }
 
 export function createProject(input = {}) {
@@ -72,6 +74,7 @@ export function createProject(input = {}) {
       .prepare('INSERT INTO projects (name, description, emoji, color, status) VALUES (?, ?, ?, ?, ?)')
       .run(name, clip(input.description ?? '', 4000), clip(input.emoji || '📁', 8), clip(input.color || '#6366f1', 20), status);
     const id = Number(r.lastInsertRowid);
+    seedStatuses(id);
     if (Array.isArray(input.tasks)) for (const t of input.tasks) createTask(id, t);
     return getProject(id);
   });
@@ -110,9 +113,9 @@ export function createTask(projectId, input = {}) {
   getProjectRow(projectId);
   const title = clip(input.title, 200);
   if (!title) throw bad('Task title is required');
-  const status = input.status ?? 'todo';
+  const st = resolveStatus(projectId, input.status);
+  const status = st.key;
   const priority = input.priority ?? 'medium';
-  if (!TASK_STATUSES.includes(status)) throw bad(`Invalid status: ${status}`);
   if (!PRIORITIES.includes(priority)) throw bad(`Invalid priority: ${priority}`);
   const due = input.due_date || null;
   if (due && !isDate(due)) throw bad('due_date must be YYYY-MM-DD');
@@ -131,7 +134,7 @@ export function createTask(projectId, input = {}) {
         due,
         JSON.stringify(cleanLabels(input.labels)),
         nextPosition(projectId, status),
-        status === 'done' ? new Date().toISOString() : null,
+        st.category === 'done' ? new Date().toISOString() : null,
       );
     const id = Number(r.lastInsertRowid);
     if (Array.isArray(input.checklist)) {
@@ -144,8 +147,11 @@ export function createTask(projectId, input = {}) {
 export function getTask(id) {
   const t = db
     .prepare(
-      `SELECT t.*, p.name AS project_name, p.emoji AS project_emoji, p.color AS project_color
-       FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?`,
+      `SELECT t.*, p.name AS project_name, p.emoji AS project_emoji, p.color AS project_color,
+        ss.name AS status_name, ss.category AS status_category
+       FROM tasks t JOIN projects p ON p.id = t.project_id
+       LEFT JOIN statuses ss ON ss.project_id = t.project_id AND ss.key = t.status
+       WHERE t.id = ?`,
     )
     .get(id);
   if (!t) throw notFound('Task');
@@ -164,17 +170,19 @@ export function listTasks(f = {}) {
     args.push(...sts);
   }
   if (f.priority) { where.push('t.priority = ?'); args.push(f.priority); }
-  if (f.overdue) { where.push(`t.status != 'done' AND t.due_date IS NOT NULL AND t.due_date < ?`); args.push(today()); }
+  if (f.overdue) { where.push(`NOT ${DONE_T} AND t.due_date IS NOT NULL AND t.due_date < ?`); args.push(today()); }
   if (f.due_before) { where.push('t.due_date IS NOT NULL AND t.due_date <= ?'); args.push(f.due_before); }
-  if (f.open) where.push(`t.status != 'done'`);
+  if (f.open) where.push(`NOT ${DONE_T}`);
   if (f.q) { where.push('(t.title LIKE ? OR t.description LIKE ?)'); args.push(`%${f.q}%`, `%${f.q}%`); }
   const limit = Math.min(Number(f.limit) || 200, 500);
   const rows = db
     .prepare(
       `SELECT t.*, p.name AS project_name, p.emoji AS project_emoji, p.color AS project_color,
+        ss.name AS status_name, ss.category AS status_category,
         (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id) AS checklist_total,
         (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id AND c.done = 1) AS checklist_done
        FROM tasks t JOIN projects p ON p.id = t.project_id
+       LEFT JOIN statuses ss ON ss.project_id = t.project_id AND ss.key = t.status
        ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
        ORDER BY (t.due_date IS NULL), t.due_date, t.position LIMIT ${limit}`,
     )
@@ -188,20 +196,28 @@ export function updateTask(id, patch = {}) {
   const next = {
     title: patch.title !== undefined ? clip(patch.title, 200) : cur.title,
     description: patch.description !== undefined ? clip(patch.description, 10000) : cur.description,
-    status: patch.status ?? cur.status,
+    status: cur.status,
     priority: patch.priority ?? cur.priority,
     due_date: patch.due_date !== undefined ? patch.due_date || null : cur.due_date,
     labels: patch.labels !== undefined ? JSON.stringify(cleanLabels(patch.labels)) : cur.labels,
     project_id: patch.project_id ?? cur.project_id,
   };
   if (!next.title) throw bad('Task title is required');
-  if (!TASK_STATUSES.includes(next.status)) throw bad(`Invalid status: ${next.status}`);
   if (!PRIORITIES.includes(next.priority)) throw bad(`Invalid priority: ${next.priority}`);
   if (next.due_date && !isDate(next.due_date)) throw bad('due_date must be YYYY-MM-DD');
   if (next.project_id !== cur.project_id) getProjectRow(next.project_id);
+  // Statuses belong to a project. An explicit status is resolved in the destination project; when a task changes
+  // project without one, it lands in the destination's first status of the same category.
+  let st;
+  if (patch.status != null && patch.status !== '') st = resolveStatus(next.project_id, patch.status);
+  else if (next.project_id !== cur.project_id) {
+    const was = db.prepare('SELECT category FROM statuses WHERE project_id = ? AND key = ?').get(cur.project_id, cur.status);
+    st = firstStatus(next.project_id, was?.category ?? 'todo');
+  } else st = getStatus(cur.project_id, cur.status);
+  next.status = st.key;
+  const wasDone = !!db.prepare(`SELECT 1 FROM statuses WHERE project_id = ? AND key = ? AND category = 'done'`).get(cur.project_id, cur.status);
   const moved = next.status !== cur.status || next.project_id !== cur.project_id;
-  const completed =
-    next.status === 'done' ? (cur.status === 'done' ? cur.completed_at : new Date().toISOString()) : null;
+  const completed = st.category === 'done' ? (wasDone && cur.completed_at ? cur.completed_at : new Date().toISOString()) : null;
   db.prepare(
     `UPDATE tasks SET title=?, description=?, status=?, priority=?, due_date=?, labels=?, project_id=?,
        position=?, completed_at=?, updated_at=datetime('now') WHERE id=?`,
@@ -217,8 +233,9 @@ export function updateTask(id, patch = {}) {
 export function moveTask(id, { status, index }) {
   const cur = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
   if (!cur) throw notFound('Task');
-  const st = status ?? cur.status;
-  if (!TASK_STATUSES.includes(st)) throw bad(`Invalid status: ${st}`);
+  const stRow = resolveStatus(cur.project_id, status ?? cur.status);
+  const st = stRow.key;
+  const wasDone = !!db.prepare(`SELECT 1 FROM statuses WHERE project_id = ? AND key = ? AND category = 'done'`).get(cur.project_id, cur.status);
   return tx(() => {
     const col = db
       .prepare('SELECT id FROM tasks WHERE project_id = ? AND status = ? AND id != ? ORDER BY position, id')
@@ -228,7 +245,7 @@ export function moveTask(id, { status, index }) {
     col.splice(at, 0, id);
     const upd = db.prepare('UPDATE tasks SET position = ? WHERE id = ?');
     col.forEach((tid, i) => upd.run(i + 1, tid));
-    const completed = st === 'done' ? (cur.status === 'done' ? cur.completed_at : new Date().toISOString()) : null;
+    const completed = stRow.category === 'done' ? (wasDone && cur.completed_at ? cur.completed_at : new Date().toISOString()) : null;
     db.prepare(`UPDATE tasks SET status = ?, completed_at = ?, updated_at = datetime('now') WHERE id = ?`).run(st, completed, id);
     return getTask(id);
   });
@@ -291,10 +308,10 @@ export function taskOverview() {
   const counts = db
     .prepare(
       `SELECT
-        SUM(t.status != 'done') AS open,
-        SUM(t.status = 'in_progress') AS in_progress,
-        SUM(t.status != 'done' AND t.due_date IS NOT NULL AND t.due_date < ?) AS overdue,
-        SUM(t.status = 'done' AND t.completed_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-7 days')) AS done_week
+        SUM(NOT ${DONE_T}) AS open,
+        SUM(${CATEGORY_SQL('active')}) AS in_progress,
+        SUM(NOT ${DONE_T} AND t.due_date IS NOT NULL AND t.due_date < ?) AS overdue,
+        SUM(${DONE_T} AND t.completed_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-7 days')) AS done_week
        FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.status != 'archived'`,
     )
     .get(t);

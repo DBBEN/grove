@@ -232,10 +232,9 @@ a:focus-visible { border-radius: 4px; }
 .badge.void { background: transparent; border-color: hsl(var(--border)); color: hsl(var(--muted-foreground)); }
 .badge.ai { background: hsl(var(--violet) / 0.12); color: hsl(var(--violet)); }
 .sdot { width: 8px; height: 8px; border-radius: 50%; background: hsl(var(--muted-foreground) / 0.5); display: inline-block; flex: none; }
-.sdot.s-todo { background: hsl(var(--blue)); }
-.sdot.s-in_progress { background: hsl(var(--amber)); }
-.sdot.s-review { background: hsl(var(--violet)); }
-.sdot.s-done { background: hsl(var(--green)); }
+.sdot.c-todo { background: hsl(var(--muted-foreground) / 0.55); }
+.sdot.c-active { background: hsl(var(--amber)); }
+.sdot.c-done { background: hsl(var(--green)); }
 
 .progress { height: 8px; border-radius: 99px; background: hsl(var(--primary) / 0.12); overflow: hidden; }
 .progress .bar { height: 100%; border-radius: 99px; background: hsl(var(--primary)); transition: width 0.3s ease; }
@@ -432,3 +431,13 @@ code, .code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; 
 .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 16px; font-size: 13.5px; }
 .kv dt { color: hsl(var(--muted-foreground)); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Board: add-status column & column header actions */
+.col-add { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border: 1px dashed hsl(var(--border)); border-radius: calc(var(--radius) + 2px); background: transparent; color: hsl(var(--muted-foreground)); font-weight: 500; }
+.col-add:hover { background: hsl(var(--muted) / 0.5); color: hsl(var(--foreground)); border-color: hsl(var(--foreground) / 0.3); }
+.col-head .icon-btn { width: 26px; height: 26px; }
+.col-head .more { margin-left: auto; opacity: 0; }
+.col:hover .col-head .more, .col-head .more:focus-visible { opacity: 1; }
+@media (hover: none) { .col-head .more { opacity: 1; } }
+.col-head .add { margin-left: 0 !important; }
+.danger-zone { border: 1px solid hsl(var(--destructive) / 0.35); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }

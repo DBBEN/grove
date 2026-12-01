@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useData, useFetch, useToast } from '../store.jsx';
-import { Badge, Drawer, Icon, Loading, PRIORITIES, Progress, STATUSES, fmtDateTime } from '../ui.jsx';
+import { Badge, Drawer, Icon, Loading, PRIORITIES, Progress, fmtDateTime } from '../ui.jsx';
 
 export default function TaskDrawer({ taskId, onClose }) {
   const { data: task, error } = useFetch(`/tasks/${taskId}`);
@@ -12,6 +12,7 @@ export default function TaskDrawer({ taskId, onClose }) {
   const [newItem, setNewItem] = useState('');
   const [newNote, setNewNote] = useState('');
   const titleRef = useRef(null);
+  const { data: statuses } = useFetch(f?.project_id ? `/projects/${f.project_id}/statuses` : null);
 
   // initialise the editable copy once per task
   useEffect(() => {
@@ -32,7 +33,9 @@ export default function TaskDrawer({ taskId, onClose }) {
     const body = { ...patch };
     if ('labels' in body) body.labels = body.labels.split(',').map((s) => s.trim()).filter(Boolean);
     if ('due_date' in body) body.due_date = body.due_date || null;
-    await api.patch(`/tasks/${task.id}`, body);
+    const updated = await api.patch(`/tasks/${task.id}`, body);
+    // Statuses are per project: a project change re-maps the status server-side.
+    if ('project_id' in patch) setF((x) => ({ ...x, status: updated.status }));
   });
   const blurSave = (key, serverVal) => (e) => {
     const v = e.target.value;
@@ -77,7 +80,7 @@ export default function TaskDrawer({ taskId, onClose }) {
         <div className="props">
           <div className="k"><Icon name="board" size={15} /> Status</div>
           <select className="select" value={f.status} onChange={(e) => save({ status: e.target.value })}>
-            {STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            {(statuses ?? [{ key: task.status, name: task.status_name ?? task.status }]).map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
           </select>
 
           <div className="k"><Icon name="alert" size={15} /> Priority</div>
