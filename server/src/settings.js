@@ -14,9 +14,13 @@ export const MODELS = [
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', note: 'Fastest and cheapest' },
 ];
 export const EFFORTS = ['low', 'medium', 'high'];
+export const PROVIDERS = [
+  { id: 'claude-code', label: 'Claude subscription', note: 'Uses your Pro/Max plan via a setup-token' },
+  { id: 'api', label: 'Anthropic API key', note: 'Pay-per-token from the Anthropic Console' },
+];
 
 const DEFAULT_CONTEXT = 'The user is a hardware / embedded-systems developer who also does mechanical and electronics design.';
-const DEFAULTS = { ai_model: 'claude-sonnet-5-5', ai_effort: 'medium', ai_context: DEFAULT_CONTEXT };
+const DEFAULTS = { ai_provider: 'claude-code', ai_model: 'claude-sonnet-5-5', ai_effort: 'medium', ai_context: DEFAULT_CONTEXT };
 
 const get = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value;
 const put = (key, value) =>
@@ -28,9 +32,18 @@ const del = (key) => db.prepare('DELETE FROM settings WHERE key = ?').run(key);
 export function aiConfig() {
   const dbKey = get('anthropic_api_key');
   const envKey = process.env.ANTHROPIC_API_KEY || '';
+  const dbTok = get('claude_oauth_token');
+  const envTok = process.env.CLAUDE_CODE_OAUTH_TOKEN || '';
+  const apiKey = dbKey || envKey;
+  const oauthToken = dbTok || envTok;
+  // Explicit choice wins; otherwise use whichever credential exists (subscription first).
+  const provider = get('ai_provider') || (oauthToken ? 'claude-code' : apiKey ? 'api' : DEFAULTS.ai_provider);
   return {
-    apiKey: dbKey || envKey,
+    provider,
+    apiKey,
     keySource: dbKey ? 'settings' : envKey ? 'env' : null,
+    oauthToken,
+    tokenSource: dbTok ? 'settings' : envTok ? 'env' : null,
     model: get('ai_model') || process.env.ANTHROPIC_MODEL || DEFAULTS.ai_model,
     effort: get('ai_effort') || DEFAULTS.ai_effort,
     context: get('ai_context') ?? (process.env.AI_CONTEXT || DEFAULTS.ai_context),
@@ -38,26 +51,37 @@ export function aiConfig() {
   };
 }
 
+export const hasCredential = (c = aiConfig()) => (c.provider === 'claude-code' ? !!c.oauthToken : !!c.apiKey);
+
 /** Safe-to-send view: never includes the key itself. */
 export function publicSettings() {
   const c = aiConfig();
   return {
     ai: {
+      provider: c.provider,
       model: c.model,
       effort: c.effort,
       context: c.context,
       key_set: !!c.apiKey,
       key_hint: c.apiKey ? `…${c.apiKey.slice(-4)}` : '',
       key_source: c.keySource,
+      token_set: !!c.oauthToken,
+      token_hint: c.oauthToken ? `…${c.oauthToken.slice(-4)}` : '',
+      token_source: c.tokenSource,
     },
+    providers: PROVIDERS,
     models: MODELS,
     efforts: EFFORTS,
-    defaults: { model: DEFAULTS.ai_model, effort: DEFAULTS.ai_effort, context: DEFAULT_CONTEXT },
+    defaults: { provider: DEFAULTS.ai_provider, model: DEFAULTS.ai_model, effort: DEFAULTS.ai_effort, context: DEFAULT_CONTEXT },
   };
 }
 
 export function updateSettings(body = {}) {
   const ai = body.ai ?? {};
+  if (ai.provider !== undefined) {
+    if (!PROVIDERS.some((p) => p.id === ai.provider)) throw bad('Unknown AI provider');
+    put('ai_provider', ai.provider);
+  }
   if (ai.model !== undefined) {
     const m = String(ai.model).trim();
     if (!/^[a-z0-9][a-z0-9._:/-]{2,100}$/i.test(m)) throw bad('Model ID looks invalid');
@@ -72,11 +96,18 @@ export function updateSettings(body = {}) {
     if (c.length > 1000) throw bad('Context is too long (max 1000 characters)');
     put('ai_context', c);
   }
+  if (ai.clear_token) del('claude_oauth_token');
+  else if (ai.oauth_token !== undefined && String(ai.oauth_token).trim() !== '') {
+    const t = String(ai.oauth_token).trim();
+    if (t.startsWith('sk-ant-api')) throw bad('That is an API key. Paste it in the API key field, or run `claude setup-token` to get a subscription token (sk-ant-oat01-…).');
+    if (!/^sk-ant-oat[0-9]*-[A-Za-z0-9_-]{20,500}$/.test(t)) throw bad('That does not look like a Claude setup-token (expected sk-ant-oat01-…)');
+    put('claude_oauth_token', t);
+  }
   if (ai.clear_key) del('anthropic_api_key');
   else if (ai.api_key !== undefined && String(ai.api_key).trim() !== '') {
     const k = String(ai.api_key).trim();
     if (k.startsWith('sk-ant-oat')) {
-      throw bad('That is a Claude subscription (OAuth) token, which the API does not accept. Create an API key in the Anthropic Console (sk-ant-api…).');
+      throw bad('That is a Claude subscription (setup-token) token. Paste it in the Subscription token field; the API key field needs an sk-ant-api… key.');
     }
     if (!/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(k)) throw bad('That does not look like an Anthropic API key (expected sk-ant-api…)');
     put('anthropic_api_key', k);

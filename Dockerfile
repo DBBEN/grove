@@ -10,6 +10,12 @@ RUN npm run build
 FROM node:24-alpine
 ENV NODE_ENV=production DATA_DIR=/data PORT=8088 PUBLIC_DIR=/app/public
 WORKDIR /app
+# Claude Code CLI: lets Grove use a Claude subscription (`claude setup-token`) for AI features.
+ARG CLAUDE_CODE_VERSION=2.1.333
+RUN apk add --no-cache libgcc libstdc++ ripgrep \
+ && npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
+ && npm cache clean --force
+ENV DISABLE_AUTOUPDATER=1 USE_BUILTIN_RIPGREP=0
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server/src ./src

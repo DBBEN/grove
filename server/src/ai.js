@@ -2,14 +2,15 @@ import { HttpError, bad, today } from './db.js';
 import { getProject } from './projects.js';
 import { listAccounts } from './finance.js';
 
-import { aiConfig } from './settings.js';
+import { aiConfig, hasCredential } from './settings.js';
+import { runClaude } from './claude.js';
 
 // Anthropic API version header (matches the current docs for output_config.effort).
 const ANTHROPIC_VERSION = '2026-10-21';
 
 export const aiStatus = () => {
   const c = aiConfig();
-  return { enabled: !!c.apiKey, model: c.model, effort: c.effort };
+  return { enabled: hasCredential(c), provider: c.provider, model: c.model, effort: c.effort };
 };
 
 async function post(cfg, body) {
@@ -46,7 +47,9 @@ async function messages(cfg, body) {
 }
 
 const needKey = (cfg) => {
-  if (!cfg.apiKey) throw new HttpError(503, 'AI is not configured. Add your Anthropic API key in Settings → AI.');
+  if (!hasCredential(cfg)) {
+    throw new HttpError(503, `AI is not configured. Add your ${cfg.provider === 'claude-code' ? 'Claude setup-token' : 'Anthropic API key'} in Settings → AI assistant.`);
+  }
 };
 
 /** Cheap connectivity check used by Settings → "Test connection". */
@@ -54,15 +57,25 @@ export async function testConnection() {
   const cfg = aiConfig();
   needKey(cfg);
   const t0 = Date.now();
+  if (cfg.provider === 'claude-code') {
+    const r = await runClaude({
+      token: cfg.oauthToken, model: cfg.model, effort: cfg.effort, system: 'You are a connectivity check.', prompt: 'Set ok to true.',
+      schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] },
+    });
+    return { ok: true, provider: 'claude-code', model: r.model ?? cfg.model, effort: cfg.effort, ms: Date.now() - t0, reply: JSON.stringify(r.data).slice(0, 40) };
+  }
   const data = await messages(cfg, { model: cfg.model, max_tokens: 32, messages: [{ role: 'user', content: 'Reply with the single word: ok' }] });
   const text = (data.content ?? []).find((b) => b.type === 'text')?.text?.trim() ?? '';
-  return { ok: true, model: data.model ?? cfg.model, effort: cfg.effort, ms: Date.now() - t0, reply: text.slice(0, 40) };
+  return { ok: true, provider: 'api', model: data.model ?? cfg.model, effort: cfg.effort, ms: Date.now() - t0, reply: text.slice(0, 40) };
 }
 
 // Sonnet 5.5 / Opus 5.5 reject forced tool use (400), so we use tool_choice "auto" and instruct the model to call the tool.
 async function callTool({ system, prompt, tool }) {
   const cfg = aiConfig();
   needKey(cfg);
+  if (cfg.provider === 'claude-code') {
+    return (await runClaude({ token: cfg.oauthToken, model: cfg.model, effort: cfg.effort, system, prompt, schema: tool.input_schema })).data;
+  }
   const body = {
     model: cfg.model,
     max_tokens: 8192,

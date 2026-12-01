@@ -4,7 +4,7 @@ Self-hosted project manager + double-entry personal finance, with an MCP server 
 
 - **Projects**: sidebar per project, board and list views, drag & drop, task drawer (details, priority, due date, labels, checklist, notes).
 - **Finance**: real double-entry ledger. Quick expense/income/transfer forms post balanced two-line entries; the Journal tab handles splits. Chart of accounts, general ledger with running balances, budgets, income statement, balance sheet, trial balance, CSV export. Entries are voided, never silently deleted. Money is stored as integer centavos.
-- **AI** (optional): describe a goal and Claude proposes a project and tasks; "Suggest tasks" on any project; natural-language transaction entry. Configure it in **Settings → AI assistant** (API key, model, effort; default Claude Sonnet 5.5 at Medium effort). A key saved in Settings overrides `ANTHROPIC_API_KEY` from `.env`. The API is billed separately from a Claude Pro/Max subscription; subscription tokens (`sk-ant-oat…`) are rejected.
+- **AI** (optional): describe a goal and Claude proposes a project and tasks; "Suggest tasks" on any project; natural-language transaction entry. Configure in **Settings → AI assistant**: sign in with a **Claude subscription** (paste the token from `claude setup-token`; Grove runs Claude Code headlessly inside its container) or an **Anthropic API key** (pay-per-token, billed separately). Model defaults to Claude Sonnet 5.5 at Medium effort.
 - **MCP**: 27 tools at `POST /mcp` (Streamable HTTP, stateless, bearer token).
 
 ## Run
@@ -23,7 +23,8 @@ Open `http://<pi-ip>:8088`. The login password and API token live in `.env` (mod
 | `APP_PASSWORD` | Browser login |
 | `API_TOKEN` | Bearer token for `/api/*` and `/mcp` |
 | `SESSION_SECRET` | Signs session cookies |
-| `ANTHROPIC_API_KEY` | Optional fallback; prefer entering the key in Settings |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Optional fallback subscription token; prefer entering it in Settings |
+| `ANTHROPIC_API_KEY` | Optional fallback API key; prefer entering it in Settings |
 | `ANTHROPIC_MODEL` | Optional fallback model; Settings overrides it (default `claude-sonnet-5-5`) |
 | `AI_CONTEXT` | One line about you, to steer suggestions |
 | `TZ`, `CURRENCY` | Default `Asia/Manila`, `PHP` |

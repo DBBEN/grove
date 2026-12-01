@@ -40,7 +40,7 @@ export function AiUnavailable() {
     <div className="notice info">
       <Icon name="sparkles" />
       <div>
-        AI suggestions need an Anthropic API key. Add one in <a href="#/settings" style={{ textDecoration: 'underline' }}>Settings → AI assistant</a>.
+        AI suggestions need a Claude connection. Set up your subscription token or API key in <a href="#/settings" style={{ textDecoration: 'underline' }}>Settings → AI assistant</a>.
         <br />
         Meanwhile, you can ask Claurange in chat (“plan a project for…”): it can create projects and tasks here directly through MCP.
       </div>

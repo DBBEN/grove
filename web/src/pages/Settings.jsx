@@ -10,29 +10,42 @@ const EFFORT_HELP = {
 };
 const CUSTOM = '__custom__';
 
-function KeyGuide() {
+function Guide({ provider }) {
   return (
     <details className="guide">
-      <summary><Icon name="key" size={16} /> How to get an Anthropic API key <Icon name="chevron" size={16} className="spacer-icon" style={{ marginLeft: 'auto' }} /></summary>
-      <div className="guide-body">
-        <div className="notice warn">
-          <Icon name="alert" />
-          <div>
-            A Claude <b>Pro/Max subscription does not include API access</b>. The API is billed separately, per token, from prepaid credits.
-            Subscription logins (<code>claude setup-token</code>, <code>sk-ant-oat…</code>) are not valid API keys. Grove rejects them.
+      <summary><Icon name="key" size={16} /> {provider === 'claude-code' ? 'How to get a setup-token (Claude subscription)' : 'How to get an Anthropic API key'} <Icon name="chevron" size={16} style={{ marginLeft: 'auto' }} /></summary>
+      {provider === 'claude-code' ? (
+        <div className="guide-body">
+          <p>Uses your Claude <b>Pro/Max</b> plan, with no API billing. Grove runs Claude Code headlessly inside its container with your token.</p>
+          <ol>
+            <li>On any computer that has Claude Code installed (the Pi does), run <code>claude setup-token</code>.</li>
+            <li>Open the URL it prints, sign in with your Claude account and approve. Paste the code it asks for back into the terminal.</li>
+            <li>It prints a long-lived token starting with <code>sk-ant-oat01-</code>. Copy it right away; it's shown once.</li>
+            <li>Paste it into <b>Subscription token</b> above, press <b>Save changes</b>, then <b>Test connection</b>.</li>
+          </ol>
+          <div className="notice warn">
+            <Icon name="alert" />
+            <div>
+              Usage counts against your plan's limits, shared with the Claude app, Claude Code and OpenClaw. Treat the token like a password: anyone holding it can use your plan.
+              Anthropic's rules for subscription use outside its own apps can change; if it stops working, switch the provider to an API key.
+            </div>
           </div>
         </div>
-        <ol>
-          <li>Sign in at <a href="https://console.anthropic.com" target="_blank" rel="noreferrer noopener">console.anthropic.com</a> with the same email as your Claude account (this creates a separate Console organization).</li>
-          <li>Open <b>Settings → Billing</b> and add a payment method, then buy a small amount of prepaid credit (a few dollars goes a long way for planning prompts).</li>
-          <li>Open <b>Settings → API keys → Create key</b>. Name it <code>grove</code> and copy the key (<code>sk-ant-api03-…</code>). It's shown once.</li>
-          <li>Optional: under <b>Limits</b> set a monthly spend cap so a mistake can't run up a bill.</li>
-          <li>Paste the key above and press <b>Save</b>, then <b>Test connection</b>.</li>
-        </ol>
-        <p className="muted">
-          No key? You can still ask Claurange in chat to plan a project. It runs on your Claude subscription and creates the project and tasks in Grove directly through MCP.
-        </p>
-      </div>
+      ) : (
+        <div className="guide-body">
+          <div className="notice warn">
+            <Icon name="alert" />
+            <div>A Claude Pro/Max subscription does <b>not</b> include API access. The API is billed separately, per token, from prepaid credits. To use your subscription instead, switch the provider to <b>Claude subscription</b>.</div>
+          </div>
+          <ol>
+            <li>Sign in at <a href="https://console.anthropic.com" target="_blank" rel="noreferrer noopener">console.anthropic.com</a>.</li>
+            <li>Open <b>Settings → Billing</b>, add a payment method and buy a small amount of prepaid credit.</li>
+            <li>Open <b>Settings → API keys → Create key</b>, name it <code>grove</code> and copy the <code>sk-ant-api03-…</code> key (shown once).</li>
+            <li>Optional: set a monthly spend limit under <b>Limits</b>.</li>
+            <li>Paste the key above, press <b>Save changes</b>, then <b>Test connection</b>.</li>
+          </ol>
+        </div>
+      )}
     </details>
   );
 }
@@ -41,25 +54,31 @@ function AiSettings({ data, onSaved }) {
   const toast = useToast();
   const { ai } = data;
   const known = data.models.some((m) => m.id === ai.model);
+  const [provider, setProvider] = useState(ai.provider);
   const [model, setModel] = useState(known ? ai.model : CUSTOM);
   const [custom, setCustom] = useState(known ? '' : ai.model);
   const [effort, setEffort] = useState(ai.effort);
   const [context, setContext] = useState(ai.context);
+  const [token, setToken] = useState('');
   const [key, setKey] = useState('');
   const [reveal, setReveal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState(null);
 
+  const sub = provider === 'claude-code';
   const chosenModel = model === CUSTOM ? custom.trim() : model;
-  const dirty = chosenModel !== ai.model || effort !== ai.effort || context !== ai.context || key.trim() !== '';
+  const dirty = provider !== ai.provider || chosenModel !== ai.model || effort !== ai.effort || context !== ai.context || token.trim() !== '' || key.trim() !== '';
+  const credSet = sub ? ai.token_set : ai.key_set;
 
   const save = async (extra = {}) => {
     setBusy(true);
     try {
-      const body = { model: chosenModel, effort, context, ...extra };
+      const body = { provider, model: chosenModel, effort, context, ...extra };
+      if (token.trim()) body.oauth_token = token.trim();
       if (key.trim()) body.api_key = key.trim();
       await api.put('/settings', { ai: body });
+      setToken('');
       setKey('');
       await onSaved();
       return true;
@@ -72,7 +91,7 @@ function AiSettings({ data, onSaved }) {
   };
 
   const onSave = async () => { if (await save()) toast('Settings saved'); };
-  const onRemoveKey = async () => { if (await save({ clear_key: true })) toast('API key removed'); };
+  const onRemove = async () => { if (await save(sub ? { clear_token: true } : { clear_key: true })) toast(sub ? 'Subscription token removed' : 'API key removed'); };
   const onTest = async () => {
     if (dirty && !(await save())) return;
     setTesting(true);
@@ -86,30 +105,46 @@ function AiSettings({ data, onSaved }) {
     }
   };
 
+  const badge = sub
+    ? (ai.token_set ? <Badge tone="income">Token {ai.token_source === 'env' ? 'from .env' : 'saved'} · {ai.token_hint}</Badge> : <Badge tone="p-high">No token</Badge>)
+    : (ai.key_set ? <Badge tone="income">Key {ai.key_source === 'env' ? 'from .env' : 'saved'} · {ai.key_hint}</Badge> : <Badge tone="p-high">No API key</Badge>);
+  const removable = sub ? ai.token_source === 'settings' : ai.key_source === 'settings';
+
   return (
     <div className="card">
       <div className="card-head col">
         <div className="row" style={{ width: '100%' }}>
           <h3 style={{ fontSize: 16 }}>AI assistant</h3>
           <span className="spacer" />
-          {ai.key_set ? <Badge tone="income">Key {ai.key_source === 'env' ? 'from .env' : 'saved'} · {ai.key_hint}</Badge> : <Badge tone="p-high">No API key</Badge>}
+          {badge}
         </div>
         <p className="card-desc">Powers “Plan with AI”, task suggestions and quick-add transactions.</p>
       </div>
       <div className="card-body">
         <div className="setting-row">
-          <div className="lbl">Anthropic API key<small>Stored in Grove's database on this device. Never sent back to the browser.</small></div>
+          <div className="lbl">Sign in with<small>How Grove reaches Claude</small></div>
+          <div className="effort-opts">
+            <Seg value={provider} onChange={(p) => { setProvider(p); setResult(null); }} options={data.providers.map((p) => ({ id: p.id, label: p.label }))} />
+            <span className="field-hint">{data.providers.find((p) => p.id === provider)?.note}</span>
+          </div>
+        </div>
+
+        <div className="setting-row">
+          <div className="lbl">{sub ? 'Subscription token' : 'Anthropic API key'}<small>Stored in Grove's database on this device. Never sent back to the browser.</small></div>
           <div className="stack" style={{ gap: 8 }}>
             <div className="row">
               <input
-                className="input" type={reveal ? 'text' : 'password'} value={key} onChange={(e) => setKey(e.target.value)}
-                placeholder={ai.key_set ? `Saved (${ai.key_hint}). Paste a new key to replace` : 'sk-ant-api03-…'}
-                autoComplete="off" spellCheck="false" aria-label="Anthropic API key"
+                className="input" type={reveal ? 'text' : 'password'}
+                value={sub ? token : key} onChange={(e) => (sub ? setToken : setKey)(e.target.value)}
+                placeholder={credSet ? `Saved (${sub ? ai.token_hint : ai.key_hint}). Paste a new one to replace` : sub ? 'sk-ant-oat01-…  (from `claude setup-token`)' : 'sk-ant-api03-…'}
+                autoComplete="off" spellCheck="false" aria-label={sub ? 'Subscription token' : 'Anthropic API key'}
               />
               <button type="button" className="btn sm" onClick={() => setReveal((r) => !r)}>{reveal ? 'Hide' : 'Show'}</button>
-              {ai.key_source === 'settings' && <button type="button" className="btn sm danger" onClick={onRemoveKey} disabled={busy}>Remove</button>}
+              {removable && <button type="button" className="btn sm danger" onClick={onRemove} disabled={busy}>Remove</button>}
             </div>
-            {ai.key_source === 'env' && <span className="field-hint">Currently using <code>ANTHROPIC_API_KEY</code> from the server's .env. Saving a key here overrides it.</span>}
+            {(sub ? ai.token_source : ai.key_source) === 'env' && (
+              <span className="field-hint">Currently using <code>{sub ? 'CLAUDE_CODE_OAUTH_TOKEN' : 'ANTHROPIC_API_KEY'}</code> from the server's .env. Saving one here overrides it.</span>
+            )}
           </div>
         </div>
 
@@ -139,18 +174,19 @@ function AiSettings({ data, onSaved }) {
 
         <div className="row wrap" style={{ marginTop: 4 }}>
           <button className="btn primary" onClick={onSave} disabled={busy || !dirty || !chosenModel}>{busy ? 'Saving…' : 'Save changes'}</button>
-          <button className="btn" onClick={onTest} disabled={testing || busy || (!ai.key_set && !key.trim())}>
+          <button className="btn" onClick={onTest} disabled={testing || busy || (!credSet && !(sub ? token : key).trim())}>
             {testing ? <Spinner /> : <Icon name="sparkles" size={16} />} Test connection
           </button>
           {dirty && !busy && <span className="muted">Unsaved changes</span>}
+          {testing && <span className="muted">{sub ? 'Starting Claude Code…' : 'Contacting Anthropic…'}</span>}
         </div>
         {result && (
           <div className={`notice mt ${result.ok ? 'info' : 'danger'}`} role="status">
             <Icon name={result.ok ? 'checkCircle' : 'alert'} />
-            <div>{result.ok ? <>Connected: <b>{result.model}</b> at <b>{result.effort}</b> effort replied in {(result.ms / 1000).toFixed(1)}s.</> : result.error}</div>
+            <div>{result.ok ? <>Connected via {result.provider === 'claude-code' ? 'your Claude subscription' : 'the API'}: <b>{result.model}</b> at <b>{result.effort}</b> effort replied in {(result.ms / 1000).toFixed(1)}s.</> : result.error}</div>
           </div>
         )}
-        <div className="mt"><KeyGuide /></div>
+        <div className="mt"><Guide provider={provider} /></div>
       </div>
     </div>
   );
