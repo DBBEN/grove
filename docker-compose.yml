@@ -1,0 +1,21 @@
+services:
+  grove:
+    build: .
+    image: grove:latest
+    container_name: grove
+    restart: unless-stopped
+    ports:
+      - "${GROVE_PORT:-8088}:8088"
+    env_file: .env
+    environment:
+      TZ: ${TZ:-Asia/Manila}
+      CURRENCY: ${CURRENCY:-PHP}
+    volumes:
+      - ./data:/data
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
