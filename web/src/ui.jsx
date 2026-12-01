@@ -36,6 +36,7 @@ const ICONS = {
   note: 'M4 4h16v12l-4 4H4zM16 20v-4h4M8 9h8M8 13h4',
   tag: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01',
   link: 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7',
+  sprout: 'M7 20h10M10 20c5.5-2.5.8-6.4 3-10M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8zM14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z',
   repeat: 'M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3',
 };
 
@@ -43,7 +44,7 @@ export function Icon({ name, size = 18, className = '', ...rest }) {
   return (
     <svg
       className={`icon ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}
     >
       <path d={ICONS[name] ?? ICONS.folder} />
     </svg>
@@ -276,7 +277,7 @@ export function TrendChart({ data }) {
   );
 }
 
-export function HBars({ rows, color = 'var(--accent)' }) {
+export function HBars({ rows, color = 'hsl(var(--primary))' }) {
   const max = Math.max(1, ...rows.map((r) => r.amount));
   return (
     <div className="hbars">

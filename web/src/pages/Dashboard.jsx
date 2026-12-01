@@ -32,7 +32,7 @@ export default function Dashboard() {
 
       <div className="grid cols-4">
         <div className="card stat"><div className="label"><span className="ico indigo"><Icon name="board" size={16} /></span> Open tasks</div><div className="value">{tasks.open}</div><div className="hint">{tasks.in_progress} in progress</div></div>
-        <div className="card stat"><div className="label"><span className={`ico ${tasks.overdue ? 'red' : 'green'}`}><Icon name={tasks.overdue ? 'alert' : 'checkCircle'} size={16} /></span> Overdue</div><div className="value" style={tasks.overdue ? { color: 'var(--red)' } : undefined}>{tasks.overdue}</div><div className="hint">{tasks.done_week} completed this week</div></div>
+        <div className="card stat"><div className="label"><span className={`ico ${tasks.overdue ? 'red' : 'green'}`}><Icon name={tasks.overdue ? 'alert' : 'checkCircle'} size={16} /></span> Overdue</div><div className="value" style={tasks.overdue ? { color: 'hsl(var(--destructive))' } : undefined}>{tasks.overdue}</div><div className="hint">{tasks.done_week} completed this week</div></div>
         <div className="card stat"><div className="label"><span className="ico green"><Icon name="wallet" size={16} /></span> Net worth</div><div className="value">{money(finance.net_worth)}</div><div className="hint">Assets {money(finance.total_assets, { compact: true })} · Liabilities {money(finance.total_liabilities, { compact: true })}</div></div>
         <div className="card stat"><div className="label"><span className={`ico ${finance.net >= 0 ? 'blue' : 'red'}`}><Icon name="chart" size={16} /></span> This month</div><div className={`value ${finance.net >= 0 ? '' : 'neg'}`}>{money(finance.net, { sign: true })}</div><div className="hint">In {money(finance.income, { compact: true })} · Out {money(finance.expenses, { compact: true })}</div></div>
       </div>
@@ -87,7 +87,7 @@ export default function Dashboard() {
         <div className="stack" style={{ gap: 16 }}>
           <div className="card">
             <div className="card-head"><h3>Income vs expenses</h3>
-              <div className="legend"><span><i style={{ background: 'var(--green)' }} />In</span><span><i style={{ background: 'var(--red)' }} />Out</span></div>
+              <div className="legend"><span><i style={{ background: 'hsl(var(--green))' }} />In</span><span><i style={{ background: 'hsl(var(--foreground))' }} />Out</span></div>
             </div>
             <div className="card-body"><TrendChart data={trend} /></div>
           </div>

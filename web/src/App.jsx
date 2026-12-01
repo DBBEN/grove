@@ -29,7 +29,7 @@ function Sidebar({ route, onNewProject, onNavigate, theme, setTheme, onLogout })
   const go = (to) => (e) => { e.preventDefault(); navigate(to); onNavigate(); };
   return (
     <aside className="sidebar">
-      <div className="brand"><span className="brand-mark">🍊</span> Grove</div>
+      <div className="brand"><span className="brand-mark"><Icon name="sprout" size={17} /></span> Grove</div>
       <a href="#/" className={`nav-item ${p.length === 0 ? 'active' : ''}`} onClick={go('/')}>
         <Icon name="home" /> <span className="name">Dashboard</span>
       </a>
@@ -114,7 +114,7 @@ function Shell({ config }) {
         <main className="main">
           <div className="topbar">
             <button className="icon-btn" onClick={() => setNavOpen(true)} aria-label="Open menu"><Icon name="menu" /></button>
-            <strong>🍊 Grove</strong>
+            <strong className="row" style={{ gap: 8 }}><span className="brand-mark" style={{ width: 24, height: 24 }}><Icon name="sprout" size={15} /></span> Grove</strong>
           </div>
           <div className="page">{page}</div>
         </main>

@@ -55,7 +55,7 @@ export default function Transactions({ route }) {
       <div className="filters">
         <div className="grow" style={{ position: 'relative' }}>
           <input className="input" style={{ paddingLeft: 34 }} placeholder="Search description, payee, account…" value={q} onChange={(e) => reset(setQ)(e.target.value)} />
-          <Icon name="search" size={16} style={{ position: 'absolute', left: 11, top: 11, color: 'var(--faint)' }} />
+          <Icon name="search" size={16} style={{ position: 'absolute', left: 11, top: 11, color: 'hsl(var(--muted-foreground))' }} />
         </div>
         <input className="input" type="date" value={from} onChange={(e) => reset(setFrom)(e.target.value)} aria-label="From date" />
         <input className="input" type="date" value={to} onChange={(e) => reset(setTo)(e.target.value)} aria-label="To date" />

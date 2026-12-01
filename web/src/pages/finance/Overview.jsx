@@ -45,7 +45,7 @@ export default function FinanceOverview() {
       <div className="grid main-side mt">
         <div className="stack" style={{ gap: 16 }}>
           <div className="card">
-            <div className="card-head"><h3>Income vs expenses</h3><div className="legend"><span><i style={{ background: 'var(--green)' }} />Income</span><span><i style={{ background: 'var(--red)' }} />Expenses</span></div></div>
+            <div className="card-head"><h3>Income vs expenses</h3><div className="legend"><span><i style={{ background: 'hsl(var(--green))' }} />Income</span><span><i style={{ background: 'hsl(var(--foreground))' }} />Expenses</span></div></div>
             <div className="card-body">{trend ? <TrendChart data={trend} /> : <Loading />}</div>
           </div>
           <div className="card">

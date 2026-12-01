@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { Icon } from '../ui.jsx';
 
 export default function Login({ onSuccess }) {
   const [pw, setPw] = useState('');
@@ -23,7 +24,7 @@ export default function Login({ onSuccess }) {
   return (
     <div className="login">
       <div className="card login-card">
-        <div className="brand-mark">🍊</div>
+        <div className="brand-mark"><Icon name="sprout" size={24} /></div>
         <h1>Grove</h1>
         <p className="muted" style={{ marginTop: 4 }}>Projects & personal finance</p>
         <form onSubmit={submit}>

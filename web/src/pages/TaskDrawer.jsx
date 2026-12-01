@@ -64,7 +64,7 @@ export default function TaskDrawer({ taskId, onClose }) {
     <Drawer onClose={onClose}>
       <div className="drawer-body">
         <div>
-          <div className="row" style={{ marginBottom: 8, color: 'var(--muted)', fontSize: 13 }}>
+          <div className="row" style={{ marginBottom: 8, color: 'hsl(var(--muted-foreground))', fontSize: 13 }}>
             <span>{task.project_emoji}</span> <span>{task.project_name}</span> <span className="faint">· #{task.id}</span>
           </div>
           <input
@@ -148,7 +148,7 @@ export default function TaskDrawer({ taskId, onClose }) {
           ))}
         </div>
 
-        <div className="row muted" style={{ fontSize: 12.5, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+        <div className="row muted" style={{ fontSize: 12.5, borderTop: '1px solid hsl(var(--border))', paddingTop: 14 }}>
           <span>Created {fmtDateTime(task.created_at)}</span>
           {task.completed_at && <span>· Completed {fmtDateTime(task.completed_at)}</span>}
           <span className="spacer" />

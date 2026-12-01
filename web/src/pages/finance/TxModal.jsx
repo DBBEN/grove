@@ -147,7 +147,7 @@ export default function TxModal({ entry, preset, onClose, onSaved }) {
           <div className="form-grid">
             <Field label="Amount">
               <div className="row" style={{ gap: 0 }}>
-                <span className="input" style={{ width: 'auto', borderRight: 0, borderRadius: '9px 0 0 9px', background: 'var(--panel-2)', color: 'var(--muted)' }}>{symbol}</span>
+                <span className="input" style={{ width: 'auto', borderRight: 0, borderRadius: '6px 0 0 6px', background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))', display: 'inline-flex', alignItems: 'center' }}>{symbol}</span>
                 <input className="input money num" style={{ borderRadius: '0 9px 9px 0', fontSize: 18, fontWeight: 650 }} inputMode="decimal" placeholder="0.00" value={f.amount} onChange={(e) => set({ amount: e.target.value })} autoFocus={!editing} />
               </div>
             </Field>

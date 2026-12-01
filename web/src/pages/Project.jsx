@@ -122,7 +122,7 @@ function ListView({ tasks, today, onOpen, onPatch }) {
                   <td>
                     <button className={`check ${t.status === 'done' ? 'on' : ''}`} onClick={() => onPatch(t.id, { status: t.status === 'done' ? 'todo' : 'done' })} aria-label="Toggle done"><Icon name="check" size={11} /></button>
                   </td>
-                  <td className="clickable" onClick={() => onOpen(t.id)} style={t.status === 'done' ? { color: 'var(--muted)', textDecoration: 'line-through' } : { fontWeight: 550 }}>
+                  <td className="clickable" onClick={() => onOpen(t.id)} style={t.status === 'done' ? { color: 'hsl(var(--muted-foreground))', textDecoration: 'line-through' } : { fontWeight: 500 }}>
                     {t.title}
                     {t.checklist_total > 0 && <span className="faint" style={{ marginLeft: 8, fontWeight: 400 }}>{t.checklist_done}/{t.checklist_total}</span>}
                   </td>
