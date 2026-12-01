@@ -156,3 +156,45 @@ test('a rejected save changes nothing (atomic)', () => {
   assert.equal(ai.model, 'claude-sonnet-5-5');
   assert.equal(ai.effort, 'medium');
 });
+
+test('local (NPU) provider: needs no credential, keeps its own model, parses JSON from the model', async () => {
+  const claudeModel = S.publicSettings().ai.model_claude;
+  const out = S.updateSettings({ ai: { provider: 'rkllama', model: 'qwen3.5-npu:2b' } });
+  assert.equal(out.ai.provider, 'rkllama');
+  assert.equal(out.ai.model, 'qwen3.5-npu:2b');
+  assert.equal(out.ai.model_claude, claudeModel); // Claude choice untouched
+  assert.equal(AI.aiStatus().enabled, true);
+  assert.equal(AI.aiStatus().effort, null);
+
+  const calls = [];
+  const replies = ['sure! ```json\n{"type":"expense"}\n```', '<think>hmm</think>```json\n{"type":"expense","amount":250,"account":"1000","description":"lunch"}\n```'];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ model: 'qwen3.5-npu:2b', choices: [{ message: { content: replies[calls.length - 1] } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const r = await AI.parseTransaction('lunch 250 cash');
+    assert.equal(r.amount, 250); // 1st reply lacked required fields, so it retried
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].url.endsWith('/v1/chat/completions'));
+  assert.equal(calls[0].body.model, 'qwen3.5-npu:2b');
+  assert.match(calls[0].body.messages[0].content, /ONLY a single JSON object/);
+
+  // switching back restores the Claude model, not the local one
+  assert.equal(S.updateSettings({ ai: { provider: 'api' } }).ai.model, claudeModel);
+});
+
+test('local provider reports an unreachable server clearly', async () => {
+  S.updateSettings({ ai: { provider: 'rkllama' } });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('getaddrinfo ENOTFOUND rkllama'); };
+  try {
+    await assert.rejects(() => AI.testConnection(), /Cannot reach the local model/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

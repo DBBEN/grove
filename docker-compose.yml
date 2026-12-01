@@ -19,3 +19,9 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    # Reach the local LLM (apps/llm, container `rkllama`) at http://rkllama:8080 for the "Local (NPU)" AI provider.
+    networks: [default, llm-net]
+networks:
+  llm-net:
+    external: true
+    name: llm-net
