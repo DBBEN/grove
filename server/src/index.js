@@ -9,6 +9,7 @@ import { requireAuth, requireToken, login, logout, isAuthed } from './auth.js';
 import * as P from './projects.js';
 import * as F from './finance.js';
 import * as AI from './ai.js';
+import { publicSettings, updateSettings } from './settings.js';
 import { buildMcpServer } from './mcp.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -133,6 +134,11 @@ fin.put('/budgets/:id', (req, res) => res.json(F.setBudget(id(req), req.body?.am
 api.use('/finance', fin);
 
 // AI
+// Settings
+api.get('/settings', (_req, res) => res.json(publicSettings()));
+api.put('/settings', (req, res) => res.json(updateSettings(req.body)));
+api.post('/settings/ai/test', async (_req, res) => res.json(await AI.testConnection()));
+
 api.get('/ai/status', (_req, res) => res.json(AI.aiStatus()));
 api.post('/ai/suggest-project', async (req, res) => res.json(await AI.suggestProject(req.body?.goal)));
 api.post('/projects/:id/ai/suggest-tasks', async (req, res) => res.json(await AI.suggestTasks(id(req), req.body?.instruction)));

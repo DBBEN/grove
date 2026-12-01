@@ -13,6 +13,7 @@ import Ledger from './pages/finance/Ledger.jsx';
 import Accounts from './pages/finance/Accounts.jsx';
 import Budgets from './pages/finance/Budgets.jsx';
 import Reports from './pages/finance/Reports.jsx';
+import Settings from './pages/Settings.jsx';
 
 const FIN_NAV = [
   { to: '/finance', label: 'Overview', icon: 'wallet', match: (p) => p[0] === 'finance' && !p[1] },
@@ -57,7 +58,10 @@ function Sidebar({ route, onNewProject, onNavigate, theme, setTheme, onLogout })
         </a>
       ))}
 
-      <div className="sidebar-foot">
+      <a href="#/settings" className={`nav-item ${p[0] === 'settings' ? 'active' : ''}`} onClick={go('/settings')} style={{ marginTop: 'auto' }}>
+        <Icon name="settings" /> <span className="name">Settings</span>
+      </a>
+      <div className="sidebar-foot" style={{ marginTop: 8 }}>
         <button className="btn ghost sm" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Toggle theme">
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} /> {theme === 'dark' ? 'Light' : 'Dark'}
         </button>
@@ -67,7 +71,7 @@ function Sidebar({ route, onNewProject, onNavigate, theme, setTheme, onLogout })
   );
 }
 
-function Shell({ config }) {
+function Shell({ config, reloadConfig }) {
   const route = useRoute();
   const { bump } = useData();
   const [navOpen, setNavOpen] = useState(false);
@@ -104,7 +108,8 @@ function Shell({ config }) {
       b === 'budgets' ? <Budgets /> :
       b === 'reports' ? <Reports route={route} /> :
       <FinanceOverview />;
-  } else page = <Dashboard />;
+  } else if (a === 'settings') page = <Settings theme={theme} setTheme={setTheme} reloadConfig={reloadConfig} />;
+  else page = <Dashboard />;
 
   return (
     <ActionsProvider value={actions}>
@@ -157,7 +162,7 @@ export default function App() {
   if (!config) return <Loading />;
   return (
     <ConfigProvider value={config}>
-      <Shell config={config} />
+      <Shell config={config} reloadConfig={loadConfig} />
     </ConfigProvider>
   );
 }

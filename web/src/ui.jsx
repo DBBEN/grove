@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // ---- icons (24x24 stroke paths) -----------------------------------------------------
 const ICONS = {
@@ -37,6 +37,9 @@ const ICONS = {
   tag: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01',
   link: 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7',
   sprout: 'M7 20h10M10 20c5.5-2.5.8-6.4 3-10M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8zM14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z',
+  settings: 'M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4',
+  key: 'M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4',
+  external: 'M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
   repeat: 'M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3',
 };
 
@@ -244,6 +247,83 @@ export function Seg({ value, onChange, options }) {
         </button>
       ))}
     </div>
+  );
+}
+
+
+// ---- emoji picker (button + popover grid; no free-text entry) -------------------------------
+const EMOJI_GROUPS = [
+  { id: 'work', icon: '📁', label: 'Work', list: ['📁', '📂', '🗂️', '📋', '📌', '📎', '📝', '📅', '🎯', '🚀', '💡', '🔖', '📊', '📈', '🧩', '🏁', '⭐', '🔥', '✅', '🧠', '📦', '🗃️', '🏆', '🔔'] },
+  { id: 'tech', icon: '💻', label: 'Tech', list: ['💻', '🖥️', '⌨️', '🖱️', '📱', '🔌', '🔋', '💾', '📡', '🛰️', '🤖', '🧪', '🔬', '🔭', '⚡', '🧲', '💿', '📟', '🎛️', '🕹️', '📷', '🎥', '🔊', '🧬'] },
+  { id: 'build', icon: '🔧', label: 'Build', list: ['🔧', '🔨', '🛠️', '⚙️', '🔩', '🪛', '🪚', '🧰', '📐', '📏', '🏗️', '🏭', '🧱', '🪵', '🚗', '✈️', '🚁', '🚲', '🛵', '⛵', '🚜', '🦾', '🔦', '🧯'] },
+  { id: 'home', icon: '🏠', label: 'Home', list: ['🏠', '🛋️', '🛏️', '🚿', '🍳', '🌱', '🪴', '🌳', '🔑', '🧹', '🧺', '🪟', '🚪', '🐶', '🐱', '🧸', '🛒', '🏡', '🪜', '🚰'] },
+  { id: 'money', icon: '💰', label: 'Money', list: ['💰', '💵', '💳', '🏦', '🪙', '🧾', '💸', '📉', '🎁', '💎', '🏷️', '🧮'] },
+  { id: 'life', icon: '🎮', label: 'Life', list: ['🎮', '🎵', '🎸', '🎨', '📚', '✏️', '🎓', '🏃', '🏋️', '🚴', '⚽', '🏀', '🍜', '☕', '🍕', '🏖️', '🏔️', '🎉', '🎂', '📸', '🧳', '🗺️', '🩺', '💊'] },
+  { id: 'nature', icon: '🍊', label: 'Nature & symbols', list: ['🍊', '☀️', '🌙', '🌈', '❄️', '🌊', '🍀', '🌸', '🦋', '🐝', '🍎', '🥑', '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍'] },
+];
+
+export function EmojiPicker({ value, onChange, label = 'Choose emoji' }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null);
+  const startGroup = Math.max(0, EMOJI_GROUPS.findIndex((g) => g.list.includes(value)));
+  const [group, setGroup] = useState(startGroup);
+  const btn = useRef(null);
+  const pop = useRef(null);
+
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return;
+    const r = btn.current.getBoundingClientRect();
+    const W = 316, H = 300;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - W - 8));
+    const below = window.innerHeight - r.bottom;
+    const top = below >= H + 12 || below >= r.top ? r.bottom + 6 : Math.max(8, r.top - H - 6);
+    setPos({ left, top });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e) => { if (!pop.current?.contains(e.target) && !btn.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus(); } };
+    const close = (e) => { if (!pop.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', outside);
+    window.addEventListener('keydown', esc, true); // capture: keep Escape from also closing the parent dialog
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      document.removeEventListener('mousedown', outside);
+      window.removeEventListener('keydown', esc, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [open]);
+
+  const pick = (e) => { onChange(e); setOpen(false); btn.current?.focus(); };
+  const g = EMOJI_GROUPS[group];
+  return (
+    <>
+      <button
+        type="button" ref={btn} className="emoji-btn" aria-label={`${label}: ${value || 'none'}`} aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => { setGroup(startGroup); setOpen((o) => !o); }}
+      >
+        <span>{value || '📁'}</span>
+        <Icon name="chevron" size={14} className="emoji-caret" />
+      </button>
+      {open && (
+        <div className="emoji-pop" ref={pop} role="dialog" aria-label="Emoji picker" style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}>
+          <div className="emoji-tabs" role="tablist">
+            {EMOJI_GROUPS.map((x, i) => (
+              <button key={x.id} type="button" role="tab" aria-selected={i === group} aria-label={x.label} title={x.label} className={i === group ? 'on' : ''} onClick={() => setGroup(i)}>{x.icon}</button>
+            ))}
+          </div>
+          <div className="emoji-title">{g.label}</div>
+          <div className="emoji-grid">
+            {g.list.map((e) => (
+              <button key={e} type="button" className={e === value ? 'on' : ''} onClick={() => pick(e)} aria-label={e}>{e}</button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

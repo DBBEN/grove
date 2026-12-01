@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { navigate, setQuery, useConfig, useData, useFetch, useToast, useActions } from '../store.jsx';
 import {
-  Badge, Empty, Field, Icon, Loading, Menu, Modal, PriorityBadge, Progress, PROJECT_COLORS, STATUSES, Seg, Spinner, StatusDot,
+  Badge, Empty, EmojiPicker, Field, Icon, Loading, Menu, Modal, PriorityBadge, Progress, PROJECT_COLORS, STATUSES, Seg, Spinner, StatusDot,
   dueInfo, fmtDate, money, statusLabel, PRIORITIES,
 } from '../ui.jsx';
 import TaskDrawer from './TaskDrawer.jsx';
@@ -158,7 +158,7 @@ function EditProject({ project, onClose, onSaved }) {
       <div className="form-grid">
         <Field label="Name" className="full">
           <div className="row">
-            <input className="input" style={{ width: 64, textAlign: 'center', fontSize: 18 }} value={f.emoji} onChange={(e) => set({ emoji: e.target.value })} maxLength={8} aria-label="Emoji" />
+            <EmojiPicker value={f.emoji} onChange={(emoji) => set({ emoji })} label="Project icon" />
             <input className="input" value={f.name} onChange={(e) => set({ name: e.target.value })} maxLength={120} />
           </div>
         </Field>

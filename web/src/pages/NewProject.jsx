@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { useConfig, useToast } from '../store.jsx';
-import { Field, Icon, Modal, PROJECT_COLORS, Seg, Spinner } from '../ui.jsx';
+import { EmojiPicker, Field, Icon, Modal, PROJECT_COLORS, Seg, Spinner } from '../ui.jsx';
 import { AiUnavailable, DraftTasks, fromDraft, toDraft } from './AiDraft.jsx';
 
 export default function NewProject({ onClose, onCreated }) {
@@ -81,7 +81,7 @@ export default function NewProject({ onClose, onCreated }) {
             <div className="form-grid">
               <Field label="Name" className="full">
                 <div className="row">
-                  <input className="input" style={{ width: 64, textAlign: 'center', fontSize: 18 }} value={form.emoji} onChange={(e) => set({ emoji: e.target.value })} aria-label="Emoji" maxLength={8} />
+                  <EmojiPicker value={form.emoji} onChange={(emoji) => set({ emoji })} label="Project icon" />
                   <input className="input" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Project name" maxLength={120} />
                 </div>
               </Field>

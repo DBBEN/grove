@@ -40,7 +40,7 @@ export function AiUnavailable() {
     <div className="notice info">
       <Icon name="sparkles" />
       <div>
-        AI suggestions need an Anthropic API key. Add <code>ANTHROPIC_API_KEY</code> to Grove's <code>.env</code> and restart the container.
+        AI suggestions need an Anthropic API key. Add one in <a href="#/settings" style={{ textDecoration: 'underline' }}>Settings → AI assistant</a>.
         <br />
         Meanwhile, you can ask Claurange in chat (“plan a project for…”): it can create projects and tasks here directly through MCP.
       </div>

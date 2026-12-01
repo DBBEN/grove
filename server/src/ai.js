@@ -2,48 +2,82 @@ import { HttpError, bad, today } from './db.js';
 import { getProject } from './projects.js';
 import { listAccounts } from './finance.js';
 
-const API_KEY = process.env.ANTHROPIC_API_KEY || '';
-const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5';
-const BASE = (process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '');
-const CONTEXT = process.env.AI_CONTEXT || 'The user is a hardware / embedded-systems developer who also does mechanical and electronics design.';
+import { aiConfig } from './settings.js';
 
-export const aiStatus = () => ({ enabled: !!API_KEY, model: MODEL });
+// Anthropic API version header (matches the current docs for output_config.effort).
+const ANTHROPIC_VERSION = '2026-10-21';
 
-async function callTool({ system, prompt, tool }) {
-  if (!API_KEY) {
-    throw new HttpError(503, 'AI is not configured. Set ANTHROPIC_API_KEY in the Grove .env file and restart the container.');
-  }
+export const aiStatus = () => {
+  const c = aiConfig();
+  return { enabled: !!c.apiKey, model: c.model, effort: c.effort };
+};
+
+async function post(cfg, body) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 90_000);
-  let res;
   try {
-    res = await fetch(`${BASE}/v1/messages`, {
+    return await fetch(`${cfg.base}/v1/messages`, {
       method: 'POST',
       signal: ctrl.signal,
-      headers: { 'content-type': 'application/json', 'x-api-key': API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 4096,
-        system,
-        tools: [tool],
-        tool_choice: { type: 'tool', name: tool.name },
-        messages: [{ role: 'user', content: prompt }],
-      }),
+      headers: { 'content-type': 'application/json', 'x-api-key': cfg.apiKey, 'anthropic-version': ANTHROPIC_VERSION },
+      body: JSON.stringify(body),
     });
   } catch (e) {
     throw new HttpError(502, e.name === 'AbortError' ? 'AI request timed out' : `AI request failed: ${e.message}`);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** POST /v1/messages with the configured model + effort. Retries once without `effort` if the model rejects it. */
+async function messages(cfg, body) {
+  const withEffort = { ...body, output_config: { effort: cfg.effort } };
+  let res = await post(cfg, withEffort);
+  if (res.status === 400) {
+    const err = await res.clone().json().catch(() => null);
+    if (/effort/i.test(err?.error?.message ?? '')) res = await post(cfg, body);
+  }
   if (!res.ok) {
     let detail = '';
     try { detail = (await res.json())?.error?.message ?? ''; } catch { /* ignore */ }
     throw new HttpError(502, `AI provider returned ${res.status}${detail ? `: ${detail}` : ''}`);
   }
-  const data = await res.json();
-  const block = (data.content ?? []).find((b) => b.type === 'tool_use');
-  if (!block) throw new HttpError(502, 'AI returned no structured result');
-  return block.input;
+  return res.json();
+}
+
+const needKey = (cfg) => {
+  if (!cfg.apiKey) throw new HttpError(503, 'AI is not configured. Add your Anthropic API key in Settings → AI.');
+};
+
+/** Cheap connectivity check used by Settings → "Test connection". */
+export async function testConnection() {
+  const cfg = aiConfig();
+  needKey(cfg);
+  const t0 = Date.now();
+  const data = await messages(cfg, { model: cfg.model, max_tokens: 32, messages: [{ role: 'user', content: 'Reply with the single word: ok' }] });
+  const text = (data.content ?? []).find((b) => b.type === 'text')?.text?.trim() ?? '';
+  return { ok: true, model: data.model ?? cfg.model, effort: cfg.effort, ms: Date.now() - t0, reply: text.slice(0, 40) };
+}
+
+// Sonnet 5.5 / Opus 5.5 reject forced tool use (400), so we use tool_choice "auto" and instruct the model to call the tool.
+async function callTool({ system, prompt, tool }) {
+  const cfg = aiConfig();
+  needKey(cfg);
+  const body = {
+    model: cfg.model,
+    max_tokens: 8192,
+    system: `${system}\n\nReturn your answer by calling the \`${tool.name}\` tool exactly once. Do not reply with plain text.`,
+    tools: [tool],
+    tool_choice: { type: 'auto' },
+    messages: [{ role: 'user', content: prompt }],
+  };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const data = await messages(cfg, body);
+    const block = (data.content ?? []).find((b) => b.type === 'tool_use' && b.name === tool.name);
+    if (block) return block.input;
+    if (data.stop_reason === 'max_tokens') throw new HttpError(502, 'AI response was cut off; try a shorter request');
+  }
+  throw new HttpError(502, 'AI returned no structured result');
 }
 
 const TASK_SCHEMA = {
@@ -71,7 +105,7 @@ const withDates = (t) => {
 };
 
 const plannerSystem = () => `You are a pragmatic project planner inside a personal project-management app.
-${CONTEXT}
+${aiConfig().context}
 Turn the user's goal into a project: a concise name, one fitting emoji, a 1-2 sentence description, and an ordered list of 5-12 concrete tasks that together deliver the goal. Order tasks in the sequence they would be done. Avoid vague filler tasks. Today is ${today()}.`;
 
 export async function suggestProject(goal) {
