@@ -55,3 +55,6 @@ Stack: Node 24 (built-in `node:sqlite`), Express 5, `@modelcontextprotocol/sdk`,
 ## Security notes
 
 HTTP only, designed for LAN/Tailscale. Do not port-forward it to the internet without TLS in front. Cookie sessions have a CSRF origin check; login is throttled per IP; the MCP endpoint accepts the bearer token only. The container runs as non-root with a read-only filesystem.
+
+## Source & backups
+Source lives in GitHub (`DBBEN/grove`); every commit on the Pi is pushed automatically. The monthly OpenClaw backup contains only the database (`grove/grove.db`), not the code. To import it into another instance: stop Grove, copy the file to `data/grove.db`, start Grove.
