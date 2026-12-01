@@ -11,22 +11,6 @@ const EFFORT_HELP = {
 const CUSTOM = '__custom__';
 
 function Guide({ provider }) {
-  if (provider === 'rkllama') {
-    return (
-      <details className="guide">
-        <summary><Icon name="key" size={16} /> About the local model <Icon name="chevron" size={16} style={{ marginLeft: 'auto' }} /></summary>
-        <div className="guide-body">
-          <p>Runs <b>Qwen3.5 2B</b> on this Pi's NPU through the <code>rkllama</code> container (<code>apps/llm</code>). No account, no cost, and nothing leaves the device.</p>
-          <ul>
-            <li>Speed is about 9 tokens/s, so a full project plan can take a few minutes. Quick-add transactions take a few seconds.</li>
-            <li>A 2B model is much less accurate than Claude. Check its suggestions before accepting them.</li>
-            <li>The first request after idle loads the model (about 20 s).</li>
-            <li>Needs the <code>rkllama</code> container running (<code>docker compose up -d rkllama</code> in <code>apps/llm</code>).</li>
-          </ul>
-        </div>
-      </details>
-    );
-  }
   return (
     <details className="guide">
       <summary><Icon name="key" size={16} /> {provider === 'claude-code' ? 'How to get a setup-token (Claude subscription)' : 'How to get an Anthropic API key'} <Icon name="chevron" size={16} style={{ marginLeft: 'auto' }} /></summary>
@@ -69,19 +53,10 @@ function Guide({ provider }) {
 function AiSettings({ data, onSaved }) {
   const toast = useToast();
   const { ai } = data;
+  const known = data.models.some((m) => m.id === ai.model);
   const [provider, setProvider] = useState(ai.provider);
-  const modelsFor = (p) => (p === 'rkllama' ? data.local_models : data.models);
-  const savedFor = (p) => (p === 'rkllama' ? ai.model_local : ai.model_claude);
-  const isKnown = (p, id) => modelsFor(p).some((m) => m.id === id);
-  const [model, setModel] = useState(isKnown(ai.provider, ai.model) ? ai.model : CUSTOM);
-  const [custom, setCustom] = useState(isKnown(ai.provider, ai.model) ? '' : ai.model);
-  const pickProvider = (p) => {
-    setProvider(p);
-    setResult(null);
-    const id = savedFor(p);
-    setModel(isKnown(p, id) ? id : CUSTOM);
-    setCustom(isKnown(p, id) ? '' : id);
-  };
+  const [model, setModel] = useState(known ? ai.model : CUSTOM);
+  const [custom, setCustom] = useState(known ? '' : ai.model);
   const [effort, setEffort] = useState(ai.effort);
   const [context, setContext] = useState(ai.context);
   const [token, setToken] = useState('');
@@ -91,11 +66,10 @@ function AiSettings({ data, onSaved }) {
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState(null);
 
-  const local = provider === 'rkllama';
   const sub = provider === 'claude-code';
   const chosenModel = model === CUSTOM ? custom.trim() : model;
-  const dirty = provider !== ai.provider || chosenModel !== savedFor(provider) || (!local && effort !== ai.effort) || context !== ai.context || token.trim() !== '' || key.trim() !== '';
-  const credSet = local ? true : sub ? ai.token_set : ai.key_set;
+  const dirty = provider !== ai.provider || chosenModel !== ai.model || effort !== ai.effort || context !== ai.context || token.trim() !== '' || key.trim() !== '';
+  const credSet = sub ? ai.token_set : ai.key_set;
 
   const save = async (extra = {}) => {
     setBusy(true);
@@ -131,12 +105,10 @@ function AiSettings({ data, onSaved }) {
     }
   };
 
-  const badge = local
-    ? <Badge tone="income">Local · no key needed</Badge>
-    : sub
+  const badge = sub
     ? (ai.token_set ? <Badge tone="income">Token {ai.token_source === 'env' ? 'from .env' : 'saved'} · {ai.token_hint}</Badge> : <Badge tone="p-high">No token</Badge>)
     : (ai.key_set ? <Badge tone="income">Key {ai.key_source === 'env' ? 'from .env' : 'saved'} · {ai.key_hint}</Badge> : <Badge tone="p-high">No API key</Badge>);
-  const removable = !local && (sub ? ai.token_source === 'settings' : ai.key_source === 'settings');
+  const removable = sub ? ai.token_source === 'settings' : ai.key_source === 'settings';
 
   return (
     <div className="card">
@@ -150,14 +122,14 @@ function AiSettings({ data, onSaved }) {
       </div>
       <div className="card-body">
         <div className="setting-row">
-          <div className="lbl">Sign in with<small>How Grove reaches the AI</small></div>
+          <div className="lbl">Sign in with<small>How Grove reaches Claude</small></div>
           <div className="effort-opts">
-            <Seg value={provider} onChange={pickProvider} options={data.providers.map((p) => ({ id: p.id, label: p.label }))} />
+            <Seg value={provider} onChange={(p) => { setProvider(p); setResult(null); }} options={data.providers.map((p) => ({ id: p.id, label: p.label }))} />
             <span className="field-hint">{data.providers.find((p) => p.id === provider)?.note}</span>
           </div>
         </div>
 
-        {!local && <div className="setting-row">
+        <div className="setting-row">
           <div className="lbl">{sub ? 'Subscription token' : 'Anthropic API key'}<small>Stored in Grove's database on this device. Never sent back to the browser.</small></div>
           <div className="stack" style={{ gap: 8 }}>
             <div className="row">
@@ -174,26 +146,26 @@ function AiSettings({ data, onSaved }) {
               <span className="field-hint">Currently using <code>{sub ? 'CLAUDE_CODE_OAUTH_TOKEN' : 'ANTHROPIC_API_KEY'}</code> from the server's .env. Saving one here overrides it.</span>
             )}
           </div>
-        </div>}
+        </div>
 
         <div className="setting-row">
-          <div className="lbl">Model<small>{local ? 'Served by RKLLama on the NPU' : 'Default: Claude Sonnet 5.5'}</small></div>
+          <div className="lbl">Model<small>Default: Claude Sonnet 5.5</small></div>
           <div className="stack" style={{ gap: 8 }}>
             <select className="select" value={model} onChange={(e) => setModel(e.target.value)} aria-label="Model">
-              {modelsFor(provider).map((m) => <option key={m.id} value={m.id}>{m.label}{m.id === (local ? data.defaults.model_local : data.defaults.model) ? ' (default)' : ''} · {m.note}</option>)}
+              {data.models.map((m) => <option key={m.id} value={m.id}>{m.label}{m.id === data.defaults.model ? ' (default)' : ''} · {m.note}</option>)}
               <option value={CUSTOM}>Custom model ID…</option>
             </select>
-            {model === CUSTOM && <input className="input" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder={local ? 'e.g. qwen3.5-npu:2b (as listed by rkllama)' : 'e.g. claude-sonnet-5-5'} aria-label="Custom model ID" spellCheck="false" />}
+            {model === CUSTOM && <input className="input" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="e.g. claude-sonnet-5-5" aria-label="Custom model ID" spellCheck="false" />}
           </div>
         </div>
 
-        {!local && <div className="setting-row">
+        <div className="setting-row">
           <div className="lbl">Effort<small>How hard the model works per request</small></div>
           <div className="effort-opts">
             <Seg value={effort} onChange={setEffort} options={data.efforts.map((e) => ({ id: e, label: e[0].toUpperCase() + e.slice(1) + (e === data.defaults.effort ? ' ·default' : '') }))} />
             <span className="field-hint">{EFFORT_HELP[effort]}</span>
           </div>
-        </div>}
+        </div>
 
         <div className="setting-row">
           <div className="lbl">About you<small>Added to every AI prompt so suggestions fit your work</small></div>
@@ -206,12 +178,12 @@ function AiSettings({ data, onSaved }) {
             {testing ? <Spinner /> : <Icon name="sparkles" size={16} />} Test connection
           </button>
           {dirty && !busy && <span className="muted">Unsaved changes</span>}
-          {testing && <span className="muted">{local ? 'Waiting for the NPU (first run loads the model)…' : sub ? 'Starting Claude Code…' : 'Contacting Anthropic…'}</span>}
+          {testing && <span className="muted">{sub ? 'Starting Claude Code…' : 'Contacting Anthropic…'}</span>}
         </div>
         {result && (
           <div className={`notice mt ${result.ok ? 'info' : 'danger'}`} role="status">
             <Icon name={result.ok ? 'checkCircle' : 'alert'} />
-            <div>{result.ok ? <>Connected via {result.provider === 'rkllama' ? 'the local NPU' : result.provider === 'claude-code' ? 'your Claude subscription' : 'the API'}: <b>{result.model}</b>{result.effort ? <> at <b>{result.effort}</b> effort</> : null} replied in {(result.ms / 1000).toFixed(1)}s.</> : result.error}</div>
+            <div>{result.ok ? <>Connected via {result.provider === 'claude-code' ? 'your Claude subscription' : 'the API'}: <b>{result.model}</b> at <b>{result.effort}</b> effort replied in {(result.ms / 1000).toFixed(1)}s.</> : result.error}</div>
           </div>
         )}
         <div className="mt"><Guide provider={provider} /></div>

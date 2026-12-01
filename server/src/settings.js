@@ -13,19 +13,14 @@ export const MODELS = [
   { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', note: 'Most capable, slower and pricier' },
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', note: 'Fastest and cheapest' },
 ];
-// Local models served by RKLLama on the NPU (apps/llm). Any other model ID can be typed in as a custom one.
-export const LOCAL_MODELS = [
-  { id: 'qwen3.5-npu:2b', label: 'Qwen3.5 2B (NPU)', note: 'Runs on this Pi, free and private, ~9 tok/s' },
-];
 export const EFFORTS = ['low', 'medium', 'high'];
 export const PROVIDERS = [
   { id: 'claude-code', label: 'Claude subscription', note: 'Uses your Pro/Max plan via a setup-token' },
   { id: 'api', label: 'Anthropic API key', note: 'Pay-per-token from the Anthropic Console' },
-  { id: 'rkllama', label: 'Local (NPU)', note: 'Qwen3.5 on this Pi via RKLLama: free and private, but slow and less accurate' },
 ];
 
 const DEFAULT_CONTEXT = 'The user is a hardware / embedded-systems developer who also does mechanical and electronics design.';
-const DEFAULTS = { ai_provider: 'claude-code', ai_model: 'claude-sonnet-5-5', ai_model_local: 'qwen3.5-npu:2b', ai_effort: 'medium', ai_context: DEFAULT_CONTEXT };
+const DEFAULTS = { ai_provider: 'claude-code', ai_model: 'claude-sonnet-5-5', ai_effort: 'medium', ai_context: DEFAULT_CONTEXT };
 
 const get = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value;
 const put = (key, value) =>
@@ -43,26 +38,20 @@ export function aiConfig() {
   const oauthToken = dbTok || envTok;
   // Explicit choice wins; otherwise use whichever credential exists (subscription first).
   const provider = get('ai_provider') || (oauthToken ? 'claude-code' : apiKey ? 'api' : DEFAULTS.ai_provider);
-  const modelClaude = get('ai_model') || process.env.ANTHROPIC_MODEL || DEFAULTS.ai_model;
-  const modelLocal = get('ai_model_local') || DEFAULTS.ai_model_local;
   return {
     provider,
     apiKey,
     keySource: dbKey ? 'settings' : envKey ? 'env' : null,
     oauthToken,
     tokenSource: dbTok ? 'settings' : envTok ? 'env' : null,
-    model: provider === 'rkllama' ? modelLocal : modelClaude,
-    modelClaude,
-    modelLocal,
-    localBase: (process.env.RKLLAMA_URL || 'http://rkllama:8080').replace(/\/$/, ''),
+    model: get('ai_model') || process.env.ANTHROPIC_MODEL || DEFAULTS.ai_model,
     effort: get('ai_effort') || DEFAULTS.ai_effort,
     context: get('ai_context') ?? (process.env.AI_CONTEXT || DEFAULTS.ai_context),
     base: (process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, ''),
   };
 }
 
-// The local provider needs no credential.
-export const hasCredential = (c = aiConfig()) => (c.provider === 'rkllama' ? true : c.provider === 'claude-code' ? !!c.oauthToken : !!c.apiKey);
+export const hasCredential = (c = aiConfig()) => (c.provider === 'claude-code' ? !!c.oauthToken : !!c.apiKey);
 
 /** Safe-to-send view: never includes the key itself. */
 export function publicSettings() {
@@ -71,8 +60,6 @@ export function publicSettings() {
     ai: {
       provider: c.provider,
       model: c.model,
-      model_claude: c.modelClaude,
-      model_local: c.modelLocal,
       effort: c.effort,
       context: c.context,
       key_set: !!c.apiKey,
@@ -84,9 +71,8 @@ export function publicSettings() {
     },
     providers: PROVIDERS,
     models: MODELS,
-    local_models: LOCAL_MODELS,
     efforts: EFFORTS,
-    defaults: { provider: DEFAULTS.ai_provider, model: DEFAULTS.ai_model, model_local: DEFAULTS.ai_model_local, effort: DEFAULTS.ai_effort, context: DEFAULT_CONTEXT },
+    defaults: { provider: DEFAULTS.ai_provider, model: DEFAULTS.ai_model, effort: DEFAULTS.ai_effort, context: DEFAULT_CONTEXT },
   };
 }
 
@@ -104,8 +90,7 @@ function applyUpdate(body) {
   if (ai.model !== undefined) {
     const m = String(ai.model).trim();
     if (!/^[a-z0-9][a-z0-9._:/-]{2,100}$/i.test(m)) throw bad('Model ID looks invalid');
-    // The model is stored per provider so switching to the local model and back keeps both choices.
-    put((ai.provider ?? aiConfig().provider) === 'rkllama' ? 'ai_model_local' : 'ai_model', m);
+    put('ai_model', m);
   }
   if (ai.effort !== undefined) {
     if (!EFFORTS.includes(ai.effort)) throw bad(`Effort must be one of: ${EFFORTS.join(', ')}`);

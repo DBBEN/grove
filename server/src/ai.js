@@ -10,7 +10,7 @@ const ANTHROPIC_VERSION = '2026-10-21';
 
 export const aiStatus = () => {
   const c = aiConfig();
-  return { enabled: hasCredential(c), provider: c.provider, model: c.model, effort: c.provider === 'rkllama' ? null : c.effort };
+  return { enabled: hasCredential(c), provider: c.provider, model: c.model, effort: c.effort };
 };
 
 async function post(cfg, body) {
@@ -52,76 +52,11 @@ const needKey = (cfg) => {
   }
 };
 
-// ---- Local provider: RKLLama (OpenAI-compatible) on the NPU -------------------------------------
-// The NPU runs one request at a time, so local calls are queued. A 2B model is slow (~9 tok/s), hence the long timeout.
-let localQueue = Promise.resolve();
-const LOCAL_TIMEOUT_MS = 300_000;
-
-function extractJson(text) {
-  const t = String(text ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/```(?:json)?/gi, '').trim();
-  const a = t.indexOf('{');
-  const b = t.lastIndexOf('}');
-  if (a < 0 || b <= a) return null;
-  try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
-}
-
-async function localChat(cfg, { system, prompt }) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), LOCAL_TIMEOUT_MS);
-  try {
-    const res = await fetch(`${cfg.localBase}/v1/chat/completions`, {
-      method: 'POST',
-      signal: ctrl.signal,
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: cfg.model, stream: false, temperature: 0.2, max_tokens: 2048,
-        messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
-      }),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new HttpError(502, `Local model returned ${res.status}${data?.error ? `: ${String(data.error?.message ?? data.error).slice(0, 200)}` : ''}`);
-    return { text: data?.choices?.[0]?.message?.content ?? '', model: data?.model };
-  } catch (e) {
-    if (e instanceof HttpError) throw e;
-    throw new HttpError(502, e.name === 'AbortError'
-      ? 'Local model timed out (the NPU is slow; try a shorter request)'
-      : `Cannot reach the local model at ${cfg.localBase}: ${e.message}. Is the rkllama container running and on the llm-net network?`);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** Ask the local model for one JSON object matching `schema`; retries once if the reply is not valid JSON. */
-export function runLocal(cfg, { system, prompt, schema }) {
-  const job = async () => {
-    const sys = `${system}\n\nReply with ONLY a single JSON object that matches this JSON schema. No explanation, no markdown, no code fences.\nSchema: ${JSON.stringify(schema)}`;
-    let model;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const r = await localChat(cfg, { system: sys, prompt });
-      model = r.model ?? model;
-      const obj = extractJson(r.text);
-      const missing = (schema.required ?? []).filter((k) => obj?.[k] === undefined);
-      if (obj && !missing.length) return { data: obj, model };
-    }
-    throw new HttpError(502, 'The local model did not return a usable answer. Try rephrasing, or switch to a Claude provider for complex requests.');
-  };
-  const run = localQueue.then(job, job);
-  localQueue = run.catch(() => {});
-  return run;
-}
-
 /** Cheap connectivity check used by Settings → "Test connection". */
 export async function testConnection() {
   const cfg = aiConfig();
   needKey(cfg);
   const t0 = Date.now();
-  if (cfg.provider === 'rkllama') {
-    const r = await runLocal(cfg, {
-      system: 'You are a connectivity check.', prompt: 'Set ok to true.',
-      schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] },
-    });
-    return { ok: true, provider: 'rkllama', model: r.model ?? cfg.model, effort: null, ms: Date.now() - t0, reply: JSON.stringify(r.data).slice(0, 40) };
-  }
   if (cfg.provider === 'claude-code') {
     const r = await runClaude({
       token: cfg.oauthToken, model: cfg.model, effort: cfg.effort, system: 'You are a connectivity check.', prompt: 'Set ok to true.',
@@ -138,7 +73,6 @@ export async function testConnection() {
 async function callTool({ system, prompt, tool }) {
   const cfg = aiConfig();
   needKey(cfg);
-  if (cfg.provider === 'rkllama') return (await runLocal(cfg, { system, prompt, schema: tool.input_schema })).data;
   if (cfg.provider === 'claude-code') {
     return (await runClaude({ token: cfg.oauthToken, model: cfg.model, effort: cfg.effort, system, prompt, schema: tool.input_schema })).data;
   }
