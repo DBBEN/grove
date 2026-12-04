@@ -1,4 +1,16 @@
+# dependencies and build output
 node_modules/
 dist/
+
+# local data and secrets
 data/
 .env
+.env.*
+!.env.example
+
+# logs, editors, OS
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

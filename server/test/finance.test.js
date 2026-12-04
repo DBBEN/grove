@@ -5,8 +5,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'grove-test-'));
-const F = await import('../src/finance.js');
-const P = await import('../src/projects.js');
+const F = await import('../src/services/finance.js');
+const P = await import('../src/services/projects.js');
 
 const bal = (code) => F.listAccounts().find((a) => a.code === code).balance;
 

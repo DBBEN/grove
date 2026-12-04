@@ -1,12 +1,14 @@
-# ---- build the web UI -------------------------------------------------------------
-FROM node:24-alpine AS web
-WORKDIR /web
-COPY web/package.json web/package-lock.json ./
-RUN npm ci
-COPY web/ ./
-RUN npm run build
+# ---- build the web client -------------------------------------------------------------
+FROM node:24-alpine AS client
+WORKDIR /src
+COPY package.json package-lock.json ./
+COPY client/package.json client/
+COPY server/package.json server/
+RUN npm ci --workspace client --include-workspace-root=false
+COPY client/ client/
+RUN npm run build --workspace client
 
-# ---- runtime: Node API + built UI + MCP ---------------------------------------------
+# ---- runtime: Node API + built client + MCP -------------------------------------------
 FROM node:24-alpine
 ENV NODE_ENV=production DATA_DIR=/data PORT=8088 PUBLIC_DIR=/app/public
 WORKDIR /app
@@ -16,14 +18,17 @@ RUN apk add --no-cache libgcc libstdc++ ripgrep \
  && npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
  && npm cache clean --force
 ENV DISABLE_AUTOUPDATER=1 USE_BUILTIN_RIPGREP=0
-COPY server/package.json server/package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
-COPY server/src ./src
-COPY --from=web /web/dist ./public
+COPY package.json package-lock.json ./
+COPY client/package.json client/
+COPY server/package.json server/
+RUN npm ci --omit=dev --workspace server --include-workspace-root=false && npm cache clean --force
+COPY server/src ./server/src
+COPY --from=client /src/client/dist ./public
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME /data
 EXPOSE 8088
 HEALTHCHECK --interval=30s --timeout=4s --start-period=10s --retries=3 \
   CMD wget -qO- http://127.0.0.1:8088/healthz >/dev/null || exit 1
+WORKDIR /app/server
 CMD ["node", "--no-warnings", "src/index.js"]

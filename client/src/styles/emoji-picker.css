@@ -1,0 +1,15 @@
+/* Emoji picker ----------------------------------------------------------------------------------- */
+.emoji-btn { display: inline-flex; align-items: center; justify-content: center; gap: 2px; width: 60px; height: 36px; flex: none; padding: 0 6px 0 8px; border-radius: calc(var(--radius) - 2px); border: 1px solid hsl(var(--input)); background: transparent; box-shadow: var(--shadow-sm); font-size: 18px; line-height: 1; }
+.emoji-btn:hover { background: hsl(var(--accent)); }
+.emoji-btn[aria-expanded='true'] { border-color: hsl(var(--ring)); box-shadow: 0 0 0 1px hsl(var(--ring)); }
+.emoji-caret { color: hsl(var(--muted-foreground)); }
+.emoji-pop { position: fixed; z-index: 90; width: 316px; background: hsl(var(--popover)); color: hsl(var(--foreground)); border: 1px solid hsl(var(--border)); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 8px; animation: pop 0.1s ease; }
+.emoji-tabs { display: flex; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid hsl(var(--border)); }
+.emoji-tabs button { flex: 1; height: 32px; border: 0; background: none; border-radius: calc(var(--radius) - 3px); font-size: 16px; opacity: 0.6; }
+.emoji-tabs button:hover { background: hsl(var(--accent)); opacity: 1; }
+.emoji-tabs button.on { background: hsl(var(--accent)); opacity: 1; box-shadow: inset 0 -2px 0 hsl(var(--foreground)); }
+.emoji-title { font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground)); padding: 8px 4px 4px; }
+.emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 210px; overflow-y: auto; }
+.emoji-grid button { aspect-ratio: 1; border: 0; background: none; border-radius: calc(var(--radius) - 3px); font-size: 20px; line-height: 1; display: grid; place-items: center; }
+.emoji-grid button:hover { background: hsl(var(--accent)); }
+.emoji-grid button.on { background: hsl(var(--primary)); }

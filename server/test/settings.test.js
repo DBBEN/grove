@@ -7,8 +7,8 @@ import fs from 'node:fs';
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'grove-test-'));
 delete process.env.ANTHROPIC_API_KEY;
 delete process.env.ANTHROPIC_MODEL;
-const S = await import('../src/settings.js');
-const AI = await import('../src/ai.js');
+const S = await import('../src/services/settings.js');
+const AI = await import('../src/services/ai.js');
 
 test('defaults: Claude Sonnet 5.5 at medium effort, AI disabled without a key', () => {
   const s = S.publicSettings();
@@ -79,6 +79,8 @@ test('retries without effort if the model rejects it', async () => {
 });
 
 // ---- Claude subscription provider (claude -p with a setup-token) ---------------------------------
+// The stand-in CLI is a shell script, which Windows cannot spawn.
+const posixOnly = { skip: process.platform === 'win32' && 'needs a POSIX shell' };
 const fake = (body) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-claude-'));
   const bin = path.join(dir, 'claude');
@@ -99,7 +101,7 @@ test('token validation is strict and never echoed', () => {
   assert.equal(AI.aiStatus().enabled, true);
 });
 
-test('claude -p is invoked with model, effort, no tools, token via env and prompt via stdin', async () => {
+test('claude -p is invoked with model, effort, no tools, token via env and prompt via stdin', posixOnly, async () => {
   const log = path.join(os.tmpdir(), `claude-log-${process.pid}`);
   const { bin } = fake(`cat > "${log}.stdin"; printf '%s\\n' "$@" > "${log}.args"; env > "${log}.env"
 echo '{"is_error":false,"structured_output":{"name":"P","emoji":"🛠️","description":"d","tasks":[]},"modelUsage":{"claude-sonnet-5-5":{}},"total_cost_usd":0.01}'`);
@@ -127,7 +129,7 @@ echo '{"is_error":false,"structured_output":{"name":"P","emoji":"🛠️","descr
   assert.match(fs.readFileSync(`${log}.stdin`, 'utf8'), /build a weather station/);
 });
 
-test('claude errors are mapped to actionable messages', async () => {
+test('claude errors are mapped to actionable messages', posixOnly, async () => {
   const { bin } = fake(`cat >/dev/null; echo '{"is_error":true,"result":"Invalid authentication credentials · Please run /login"}'`);
   process.env.CLAUDE_BIN = bin;
   try {
@@ -139,7 +141,7 @@ test('claude errors are mapped to actionable messages', async () => {
   } finally { delete process.env.CLAUDE_BIN; }
 });
 
-test('test connection works through the claude provider', async () => {
+test('test connection works through the claude provider', posixOnly, async () => {
   const { bin } = fake(`cat >/dev/null; echo '{"is_error":false,"structured_output":{"ok":true},"modelUsage":{"claude-sonnet-5-5":{}}}'`);
   process.env.CLAUDE_BIN = bin;
   try {

@@ -4,11 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'grove-test-'));
-const P = await import('../src/projects.js');
-const S = await import('../src/statuses.js');
+const P = await import('../src/services/projects.js');
+const S = await import('../src/services/statuses.js');
 
 const keys = (id) => S.listStatuses(id).map((s) => s.key);
 
@@ -113,8 +114,8 @@ test('migrates a legacy DB: drops the status CHECK, keeps data, adds Backlog/Rev
   `);
   db.close();
   const script = `
-    const P = await import('${path.resolve('src/projects.js')}');
-    const { db } = await import('${path.resolve('src/db.js')}');
+    const P = await import('${pathToFileURL(path.resolve('src/services/projects.js')).href}');
+    const { db } = await import('${pathToFileURL(path.resolve('src/db/index.js')).href}');
     const out = {
       p1: P.getProject(1).statuses.map((s) => s.key), p2: P.getProject(2).statuses.map((s) => s.key),
       tasks: P.listTasks({}).map((t) => [t.title, t.status, t.status_name]),
