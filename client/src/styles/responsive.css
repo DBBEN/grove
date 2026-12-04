@@ -23,7 +23,6 @@
   html:has(.app.nav-open) { overflow: hidden; }
   .nav-item { height: 42px; flex: none; }
   .nav-label button { padding: 8px; }
-  .topbar { padding-top: calc(8px + env(safe-area-inset-top)); }
   .page {
     padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right));
     padding-bottom: calc(56px + env(safe-area-inset-bottom));

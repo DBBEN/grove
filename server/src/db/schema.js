@@ -96,4 +96,34 @@ CREATE TABLE IF NOT EXISTS budgets (
   account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   amount     INTEGER NOT NULL CHECK (amount >= 0)
 );
+
+-- Scheduled payments, collections and reminders. amount is integer centavos, NULL when unknown.
+CREATE TABLE IF NOT EXISTS dues (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind           TEXT NOT NULL CHECK (kind IN ('payment','collection','reminder')),
+  title          TEXT NOT NULL,
+  party          TEXT NOT NULL DEFAULT '',
+  amount         INTEGER CHECK (amount > 0),
+  due_date       TEXT NOT NULL,
+  recurrence     TEXT NOT NULL DEFAULT 'none' CHECK (recurrence IN ('none','weekly','monthly','yearly')),
+  anchor_day     INTEGER NOT NULL,
+  remind_days    INTEGER,
+  category_id    INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+  account_id     INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+  project_id     INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+  notes          TEXT NOT NULL DEFAULT '',
+  status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','done','cancelled')),
+  settled_on     TEXT,
+  settled_amount INTEGER,
+  entry_id       INTEGER REFERENCES journal_entries(id) ON DELETE SET NULL,
+  next_id        INTEGER REFERENCES dues(id) ON DELETE SET NULL,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_dues_open ON dues(status, due_date);
+
+CREATE TABLE IF NOT EXISTS notification_reads (
+  key     TEXT PRIMARY KEY,
+  read_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;

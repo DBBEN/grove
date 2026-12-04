@@ -1,0 +1,54 @@
+/* Top bar, notification bell and agenda rows ------------------------------------------------- */
+.topbar { display: flex; align-items: center; gap: 10px; padding: 8px 24px; position: sticky; top: 0; z-index: 20; background: hsl(var(--background)); border-bottom: 1px solid hsl(var(--border)); }
+.topbar .menu-btn, .topbar .topbar-brand { display: none; }
+.page { padding-top: 24px; }
+.notif { position: relative; }
+.notif-btn { position: relative; width: 36px; height: 36px; color: hsl(var(--foreground)); }
+.notif-badge { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: hsl(var(--destructive)); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px hsl(var(--background)); font-variant-numeric: tabular-nums; }
+.notif-panel { position: absolute; right: 0; top: calc(100% + 8px); width: 420px; max-height: min(640px, calc(100vh - 80px)); display: flex; flex-direction: column; background: hsl(var(--popover)); border: 1px solid hsl(var(--border)); border-radius: calc(var(--radius) + 2px); box-shadow: var(--shadow-lg); animation: pop 0.12s ease; overflow: hidden; }
+.notif-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 14px; border-bottom: 1px solid hsl(var(--border)); }
+.notif-head h2 { font-size: 15px; }
+.notif-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.notif-foot { display: flex; gap: 8px; padding: 10px; border-top: 1px solid hsl(var(--border)); }
+.notif-group { display: flex; gap: 8px; padding: 10px 14px 6px; font-size: 12px; font-weight: 600; background: hsl(var(--muted) / 0.6); }
+
+.agenda { overflow: hidden; }
+.agenda-row { display: flex; align-items: center; gap: 8px; padding-right: 12px; border-bottom: 1px solid hsl(var(--border)); }
+.agenda section:last-child .agenda-row:last-child, .agenda > .agenda-row:last-child { border-bottom: 0; }
+.agenda-row:hover { background: hsl(var(--muted) / 0.4); }
+.agenda-row.unread { background: hsl(var(--blue) / 0.06); }
+.agenda-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 0 10px 14px; border: 0; background: none; text-align: left; }
+.agenda-ico { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; flex: none; }
+.agenda-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.agenda-title { font-weight: 500; overflow-wrap: anywhere; }
+.agenda-meta { font-size: 12.5px; color: hsl(var(--muted-foreground)); overflow-wrap: anywhere; }
+.agenda-amount { font-weight: 600; white-space: nowrap; text-align: right; }
+.agenda-amount small { display: block; font-weight: 400; font-size: 11.5px; }
+.agenda-act { flex: none; }
+.unread-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: hsl(var(--blue)); margin-right: 6px; vertical-align: middle; }
+.nav-item .count.alert { background: hsl(var(--destructive)); color: #fff; border-radius: 99px; min-width: 18px; padding: 0 5px; text-align: center; line-height: 18px; }
+.notif-panel .agenda-row { padding-right: 10px; }
+.notif-panel .agenda-main { gap: 10px; }
+.notif-panel .agenda-meta { font-size: 12px; }
+
+@media screen and (max-width: 880px) {
+  .topbar { padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top)); }
+  .topbar .menu-btn { display: inline-grid; }
+  .topbar .topbar-brand { display: flex; }
+  .page { padding-top: 20px; }
+}
+
+@media screen and (max-width: 640px) {
+  /* the panel fills the screen below the top bar */
+  .notif { position: static; }
+  .notif-panel { left: 0; right: 0; top: 100%; width: auto; height: calc(100vh - 100%); height: calc(100dvh - 100%); max-height: none; border-width: 0; border-radius: 0; }
+  .notif-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  html:has(.notif-panel) { overflow: hidden; }
+  .agenda-row { flex-wrap: wrap; padding-right: 0; }
+  .agenda-main { flex-basis: 100%; align-items: flex-start; padding-right: 14px; }
+  .agenda-act { margin: -2px 14px 10px auto; }
+}
+
+@media (pointer: coarse) {
+  .notif-btn { width: 40px; height: 40px; }
+}

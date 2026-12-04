@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useData } from '../context/AppProviders.jsx';
 import { useConfig } from '../context/config.js';
 import { useFetch } from '../hooks/useFetch.js';
+import { NotificationSettings } from '../components/settings/NotificationSettings.jsx';
 import { AiSettings } from '../components/settings/AiSettings.jsx';
 import { Loading, Seg } from '../components/ui/index.js';
 
@@ -24,6 +25,8 @@ export default function Settings({ theme, setTheme, reloadConfig }) {
         </div>
       </div>
       <div className="settings">
+        <NotificationSettings value={data.notifications} />
+
         <AiSettings data={data} onSaved={onSaved} />
 
         <div className="card">

@@ -54,10 +54,15 @@ export function aiConfig() {
 
 export const hasCredential = (c = aiConfig()) => (c.provider === 'claude-code' ? !!c.oauthToken : !!c.apiKey);
 
+export function notificationSettings() {
+  return { days: Number(get('notify_days') ?? 7), budgets: get('notify_budgets') !== '0' };
+}
+
 /** Safe-to-send view: never includes the key itself. */
 export function publicSettings() {
   const c = aiConfig();
   return {
+    notifications: notificationSettings(),
     ai: {
       provider: c.provider,
       model: c.model,
@@ -83,6 +88,13 @@ export function updateSettings(body = {}) {
 }
 
 function applyUpdate(body) {
+  const n = body.notifications ?? {};
+  if (n.days !== undefined) {
+    const days = Number(n.days);
+    if (!(Number.isInteger(days) && days >= 0 && days <= 90)) throw bad('Reminder window must be between 0 and 90 days');
+    put('notify_days', String(days));
+  }
+  if (n.budgets !== undefined) put('notify_budgets', n.budgets ? '1' : '0');
   const ai = body.ai ?? {};
   if (ai.provider !== undefined) {
     if (!PROVIDERS.some((p) => p.id === ai.provider)) throw bad('Unknown AI provider');

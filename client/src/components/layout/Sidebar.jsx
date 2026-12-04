@@ -11,7 +11,7 @@ const FIN_NAV = [
   { to: '/finance/reports', label: 'Reports', icon: 'chart', match: (p) => p[1] === 'reports' },
 ];
 
-export function Sidebar({ route, onNewProject, onNavigate, theme, setTheme, onLogout }) {
+export function Sidebar({ route, overdue, onNewProject, onNavigate, theme, setTheme, onLogout }) {
   const { data: projects } = useFetch('/projects');
   const p = route.path;
   const go = (to) => (e) => { e.preventDefault(); navigate(to); onNavigate(); };
@@ -20,6 +20,10 @@ export function Sidebar({ route, onNewProject, onNavigate, theme, setTheme, onLo
       <div className="brand"><span className="brand-mark"><Icon name="sprout" size={17} /></span> Grove</div>
       <a href="#/" className={`nav-item ${p.length === 0 ? 'active' : ''}`} onClick={go('/')}>
         <Icon name="home" /> <span className="name">Dashboard</span>
+      </a>
+      <a href="#/upcoming" className={`nav-item ${p[0] === 'upcoming' ? 'active' : ''}`} onClick={go('/upcoming')}>
+        <Icon name="calendar" /> <span className="name">Upcoming</span>
+        {overdue > 0 && <span className="count alert" title={`${overdue} overdue`}>{overdue}</span>}
       </a>
 
       <div className="nav-label">

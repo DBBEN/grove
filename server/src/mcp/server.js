@@ -5,6 +5,8 @@ import { CURRENCY, TZ } from '../config/env.js';
 import * as P from '../services/projects.js';
 import * as F from '../services/finance.js';
 import * as S from '../services/statuses.js';
+import * as D from '../services/dues.js';
+import * as N from '../services/notifications.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
 const money = z.number().describe(`Amount in ${CURRENCY} major units, e.g. 1250.50`);
@@ -42,7 +44,8 @@ const instructions = () => `Grove is Dave's personal project manager and double-
 Today is ${today()} (timezone ${TZ}). Currency: ${CURRENCY}; all money values are in major units (1250.50 = ₱1,250.50).
 Projects contain tasks (each project has its own statuses, by default To Do → In Progress → Done, and more can be added with add_status; priority: ${P.PRIORITIES.join(', ')}). Tasks have checklists and notes.
 Finance: use record_transaction for everyday expenses/income/transfers (it posts a balanced two-line journal entry); use post_journal_entry only for split or unusual entries. Accounts are referenced by code (e.g. "5000"), id, or name. Never invent account names: call list_accounts first if unsure.
-Ledger entries are never hard-deleted; use void_transaction to cancel one.`;
+Ledger entries are never hard-deleted; use void_transaction to cancel one.
+Upcoming money and dates: bills to pay, money to collect and dated reminders (appointments, renewals) go in create_due, NOT record_transaction, until the money actually moves. When it does, call settle_due (record: true posts the ledger entry; never also call record_transaction for it). list_notifications shows what is overdue, due today or coming up, including task deadlines and budget alerts.`;
 
 export function buildMcpServer() {
   const server = new McpServer({ name: 'grove', version: '1.0.0' }, { instructions: instructions() });
@@ -61,6 +64,49 @@ export function buildMcpServer() {
         recent: recent.map((e) => ({ id: e.id, date: e.date, description: e.description, amount: e.amount })),
       }))(F.financeSummary()),
     }), RO);
+
+  // ---------------- notifications & scheduled items ----------------
+  tool('list_notifications', 'What needs attention: overdue, due-today and upcoming task deadlines, payments, collections and reminders, plus budget alerts and urgent to-dos. Good for a daily briefing.', {},
+    () => {
+      const n = N.listNotifications();
+      return { ...n, items: n.items.map(({ type, stage, id, title, context, date: d, days, amount }) => ({ type, stage, id, title, context: context || undefined, date: d ?? undefined, days_left: days ?? undefined, amount: amount ?? undefined })) };
+    }, RO);
+
+  tool('list_dues', 'List scheduled payments, collections and reminders. Open ones by default, soonest first.',
+    { status: z.enum(['open', 'done', 'cancelled', 'closed', 'all']).optional(), kind: z.enum(D.DUE_KINDS).optional(), due_before: date.optional() },
+    (f) => D.listDues(f), RO);
+
+  const dueFields = {
+    party: z.string().optional().describe('Who you pay, or who pays you'),
+    amount: money.nullable().optional().describe(`Amount in ${CURRENCY}; omit if not known yet`),
+    recurrence: z.enum(D.REPEATS).optional(),
+    remind_days: z.number().int().min(0).max(365).nullable().optional().describe('Notify this many days before; omit for the global setting'),
+    category: z.string().optional().describe('Account code or name. payment: expense (or the credit card / loan being paid). collection: income (or Receivables).'),
+    account: z.string().optional().describe('Asset/liability account paid from or deposited to'),
+    project_id: z.number().int().nullable().optional(),
+    notes: z.string().optional(),
+  };
+
+  tool('create_due', 'Schedule a payment (bill), a collection (money owed to Dave) or a dated reminder. Does not touch the ledger.',
+    { kind: z.enum(D.DUE_KINDS), title: z.string().min(1), due_date: date, ...dueFields },
+    (a) => D.createDue(a));
+
+  tool('update_due', 'Edit an open scheduled item, or set status "cancelled" to stop it (also stops a repeating series).',
+    { due_id: z.number().int(), kind: z.enum(D.DUE_KINDS).optional(), title: z.string().optional(), due_date: date.optional(), status: z.enum(['open', 'cancelled']).optional(), ...dueFields },
+    ({ due_id, ...patch }) => D.updateDue(due_id, patch));
+
+  tool('settle_due', 'Mark a scheduled item paid / received / done. Repeating items automatically get the next occurrence.',
+    {
+      due_id: z.number().int(),
+      record: z.boolean().describe('true = also post the ledger entry. false if it was already recorded, or for reminders.'),
+      amount: money.optional().describe('Actual amount, if different or previously unknown'),
+      date: date.optional().describe('Defaults to today'),
+      category: z.string().optional(), account: z.string().optional(),
+    },
+    ({ due_id, ...a }) => D.settleDue(due_id, a, 'mcp'));
+
+  tool('reopen_due', 'Undo settle_due (voids the ledger entry it posted and removes the follow-up occurrence), or restore a cancelled item.',
+    { due_id: z.number().int() }, ({ due_id }) => D.reopenDue(due_id), { destructiveHint: true });
 
   // ---------------- projects ----------------
   tool('list_projects', 'List projects with task progress.', { status: z.enum(P.PROJECT_STATUSES).optional() },

@@ -5,9 +5,10 @@ Self-hosted project manager + double-entry personal finance, with an MCP server 
 - **Projects**: sidebar per project, board and list views, drag & drop, task drawer (details, priority, due date, labels, checklist, notes).
 - **Finance**: real double-entry ledger. Quick expense/income/transfer forms post balanced two-line entries; the Journal tab handles splits. Chart of accounts, general ledger with running balances, budgets, income statement, balance sheet, trial balance, CSV export. Entries are voided, never silently deleted. Money is stored as integer centavos.
 - **Statuses**: every project starts with To Do → In Progress → Done and can add its own (Blocked, In Review…). Each status has a type (To do / In progress / Done) so progress and overdue logic still work. Add, rename, reorder and delete them from the board; the MCP tool `add_status` does the same.
+- **Upcoming & notifications**: a bell in the top bar counts what needs attention: overdue, due-today and upcoming task deadlines, payments, collections and reminders, budget alerts and urgent to-dos. The **Upcoming** page manages bills, money owed to you and reminders (one-off, weekly, monthly or yearly). Marking one paid or received can post the ledger entry and schedules the next occurrence; it can be undone. The look-ahead window is in **Settings → Notifications**. These are in-app notifications; browser push would need HTTPS.
 - **AI** (optional): describe a goal and Claude proposes a project and tasks; "Suggest tasks" on any project; natural-language transaction entry. Configure in **Settings → AI assistant**: sign in with a **Claude subscription** (paste the token from `claude setup-token`; Grove runs Claude Code headlessly inside its container) or an **Anthropic API key** (pay-per-token, billed separately). Model defaults to Claude Sonnet 5.5 at Medium effort.
 - **Mobile friendly**: on phones the navigation slides in, tables turn into cards, dialogs open as bottom sheets and the board swipes column by column.
-- **MCP**: 27 tools at `POST /mcp` (Streamable HTTP, stateless, bearer token).
+- **MCP**: 34 tools at `POST /mcp` (Streamable HTTP, stateless, bearer token).
 
 ## Develop on a desktop
 
@@ -105,7 +106,7 @@ URL:    http://<pi-ip>:8088/mcp      transport: streamable-http
 Header: Authorization: Bearer <API_TOKEN>
 ```
 
-Tools: `get_overview`, project/task tools (`list_projects`, `create_project` with starter tasks, `create_task`, `update_task`, `add_task_note`, …), finance tools (`record_transaction`, `post_journal_entry`, `list_transactions`, `get_ledger`, `get_balance_sheet`, `get_income_statement`, `get_budget_status`, `set_budget`, `void_transaction`, …). Accounts can be referenced by code, id, or fuzzy name ("gcash", "parts"). Project deletion is intentionally not exposed over MCP.
+Tools: `get_overview`, `list_notifications`, scheduled items (`list_dues`, `create_due`, `update_due`, `settle_due`, `reopen_due`), project/task tools (`list_projects`, `create_project` with starter tasks, `create_task`, `update_task`, `add_task_note`, …), finance tools (`record_transaction`, `post_journal_entry`, `list_transactions`, `get_ledger`, `get_balance_sheet`, `get_income_statement`, `get_budget_status`, `set_budget`, `void_transaction`, …). Accounts can be referenced by code, id, or fuzzy name ("gcash", "parts"). Project deletion is intentionally not exposed over MCP.
 
 ## Security notes
 

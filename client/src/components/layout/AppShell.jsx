@@ -15,6 +15,12 @@ import { useData } from '../../context/AppProviders.jsx';
 import { ActionsProvider } from '../../context/actions.js';
 import { navigate, useRoute } from '../../lib/router.js';
 import { Sidebar } from './Sidebar.jsx';
+import Upcoming from '../../pages/UpcomingPage.jsx';
+import { useToast } from '../../context/AppProviders.jsx';
+import { useNotifications } from '../../hooks/useNotifications.js';
+import { DueModal } from '../dues/DueModal.jsx';
+import { SettleModal } from '../dues/SettleModal.jsx';
+import { NotificationBell } from '../notifications/NotificationBell.jsx';
 import { Icon } from '../ui/index.js';
 
 export function AppShell({ reloadConfig }) {
@@ -23,6 +29,9 @@ export function AppShell({ reloadConfig }) {
   const [navOpen, setNavOpen] = useState(false);
   const [newProject, setNewProject] = useState(false);
   const [tx, setTx] = useState(null); // null | {} | {entry}
+  const [due, setDue] = useState(null); // null | { id?, preset?, settle? }
+  const notifications = useNotifications();
+  const toast = useToast();
   const [theme, setThemeState] = useState(document.documentElement.dataset.theme || 'light');
   const setTheme = (t) => {
     document.documentElement.dataset.theme = t;
@@ -48,6 +57,13 @@ export function AppShell({ reloadConfig }) {
     newProject: () => setNewProject(true),
     newTransaction: (preset) => setTx({ preset }),
     editTransaction: (entry) => setTx({ entry }),
+    newDue: (preset) => setDue({ preset }),
+    editDue: (id) => setDue({ id }),
+    // reminders have no money to confirm, so they complete in one tap
+    settleDue: async (id, kind) => {
+      if (kind !== 'reminder') return setDue({ id, settle: true });
+      try { await api.post(`/dues/${id}/settle`, {}); toast('Done'); bump(); } catch (e) { toast(e.message, 'err'); }
+    },
   };
 
   const [a, b] = route.path;
@@ -61,18 +77,21 @@ export function AppShell({ reloadConfig }) {
       b === 'budgets' ? <Budgets /> :
       b === 'reports' ? <Reports route={route} /> :
       <FinanceOverview />;
-  } else if (a === 'settings') page = <Settings theme={theme} setTheme={setTheme} reloadConfig={reloadConfig} />;
+  } else if (a === 'upcoming') page = <Upcoming route={route} />;
+  else if (a === 'settings') page = <Settings theme={theme} setTheme={setTheme} reloadConfig={reloadConfig} />;
   else page = <Dashboard />;
 
   return (
     <ActionsProvider value={actions}>
       <div className={`app ${navOpen ? 'nav-open' : ''}`}>
-        <Sidebar route={route} onNewProject={() => setNewProject(true)} onNavigate={() => setNavOpen(false)} theme={theme} setTheme={setTheme} onLogout={logout} />
+        <Sidebar route={route} overdue={notifications.data?.overdue ?? 0} onNewProject={() => setNewProject(true)} onNavigate={() => setNavOpen(false)} theme={theme} setTheme={setTheme} onLogout={logout} />
         {navOpen && <div className="scrim" onClick={() => setNavOpen(false)} />}
         <main className="main">
           <div className="topbar">
-            <button className="icon-btn" onClick={() => setNavOpen(true)} aria-label="Open menu" aria-expanded={navOpen}><Icon name="menu" /></button>
-            <strong className="row" style={{ gap: 8 }}><span className="brand-mark" style={{ width: 24, height: 24 }}><Icon name="sprout" size={15} /></span> Grove</strong>
+            <button className="icon-btn menu-btn" onClick={() => setNavOpen(true)} aria-label="Open menu" aria-expanded={navOpen}><Icon name="menu" /></button>
+            <strong className="row topbar-brand" style={{ gap: 8 }}><span className="brand-mark" style={{ width: 24, height: 24 }}><Icon name="sprout" size={15} /></span> Grove</strong>
+            <span className="spacer" />
+            <NotificationBell feed={notifications.data} markRead={notifications.markRead} reload={notifications.reload} route={route} />
           </div>
           <div className="page">{page}</div>
         </main>
@@ -82,6 +101,9 @@ export function AppShell({ reloadConfig }) {
             onCreated={(p) => { setNewProject(false); bump(); navigate(`/p/${p.id}`); }}
           />
         )}
+        {due && (due.settle
+          ? <SettleModal key={due.id} id={due.id} onClose={() => setDue(null)} />
+          : <DueModal key={due.id ?? 'new'} {...due} onClose={() => setDue(null)} />)}
         {tx && <TxModal {...tx} onClose={() => setTx(null)} onSaved={() => { setTx(null); bump(); }} />}
       </div>
     </ActionsProvider>
